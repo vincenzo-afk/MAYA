@@ -57,9 +57,9 @@ The React client communicates with the Express server through the tRPC transport
 ```mermaid
 flowchart LR
   U[Signed-in user] --> C[React client]
-  C -->|tRPC + credentials| T[/api/trpc]
-  C -->|POST + SSE| S[/api/maya/stream]
-  C -->|Email-link completion| A[/api/auth/complete-email-verification]
+  C -->|tRPC + credentials| T["/api/trpc"]
+  C -->|POST + SSE| S["/api/maya/stream"]
+  C -->|Email-link completion| A["/api/auth/complete-email-verification"]
   C -->|MediaRecorder| V[Voice-note procedure]
 
   T --> E[Express + tRPC]
