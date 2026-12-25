@@ -148,7 +148,8 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-bubble p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .maya-message.failed .maya-bubble { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--danger); }
 .maya-bubble:has(.maya-gif), .maya-bubble:has(.maya-sticker) { padding: 0; background: transparent; }
-.maya-gif { display: block; max-width: min(280px, 100%); border-radius: 16px; }
+.maya-gif { display: block; width: auto; max-width: min(280px, 100%); height: auto; max-height: 280px; border-radius: 16px; }
+.maya-gif[src^="/gifs/"] { width: 9rem; height: 9rem; border-radius: 0; }
 .maya-sticker { font-size: 3.75rem; line-height: 1.15; }
 .maya-voice-label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: .8125rem; opacity: .85; }
 .maya-message-meta { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 4px; color: var(--muted); font-size: .75rem; }
@@ -179,7 +180,7 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-composer-tools button.recording { background: var(--danger); color: var(--bg); }
 .maya-composer textarea { display: block; width: 100%; min-height: 44px; max-height: 124px; padding: 10px 16px; border: 1px solid transparent; border-radius: 14px; outline: 0; resize: none; background: var(--panel); line-height: 22px; }
 .maya-composer textarea:focus { border-color: var(--accent); }
-.maya-composer textarea::placeholder { color: var(--muted); }
+.maya-composer textarea::placeholder { color: var(--muted); white-space: nowrap; }
 .maya-send-button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: var(--fill); color: #fff; }
 .maya-send-button:disabled { background: var(--panel); color: var(--muted); opacity: 1; }
 .maya-composer > p { grid-column: 2 / -1; margin: 0; padding-left: 4px; color: var(--muted); font-size: .75rem; }
@@ -247,10 +248,12 @@ h1, h2, h3 { text-wrap: balance; }
 :is(.maya-tone-grid, .maya-voice-grid) small { color: var(--muted); font-size: .8125rem; line-height: 1.35; }
 .maya-voice-grid button { grid-template-columns: 1fr auto; column-gap: 8px; }
 .maya-voice-grid svg { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--muted); }
-.maya-gif-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
-.maya-gif-grid button { padding: 0 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: transparent; font-size: .8125rem; }
-.maya-gif-grid img { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 8px; object-fit: cover; background: var(--panel); }
-.maya-sticker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 14px; }
+.maya-gif-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 8px; }
+.maya-modal > h3 { margin: 20px 0 8px; font-size: .875rem; font-weight: 600; }
+.maya-gif-grid button { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 10px 6px; border: 0; border-radius: 12px; background: var(--side); font-size: .8125rem; line-height: 1.25; }
+.maya-gif-grid button:hover { background: var(--hover); }
+.maya-gif-grid img { display: block; width: 64px; height: 64px; }
+.maya-sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)); gap: 4px; }
 .maya-sticker-grid button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; background: transparent; font-size: 1.75rem; }
 .maya-sticker-grid button:hover { background: var(--hover); }
 
@@ -298,16 +301,24 @@ h1, h2, h3 { text-wrap: balance; }
   .maya-suggestion-grid, .maya-voice-grid { grid-template-columns: 1fr; }
   .maya-suggestion-grid { gap: 8px; }
   .maya-suggestion-grid button { min-height: 46px; }
-  .maya-sticker-grid { grid-template-columns: repeat(4, 1fr); }
   .maya-empty-conversation h2 { margin-top: 14px; font-size: 1.5rem; }
   .maya-empty-conversation > p { margin-bottom: 20px; }
 }
 @media (max-width: 360px) {
   .maya-tone-grid { grid-template-columns: 1fr; }
   .maya-composer-tools button { width: 36px; }
+  .maya-composer textarea { padding-inline: 12px; }
+}
+/* The cover screen of a folding phone */
+@media (max-width: 300px) {
+  .maya-chat-header { padding: 0 2px 0 10px; }
+  .maya-composer { gap: 4px; padding-inline: 6px; }
+  .maya-composer-tools button { width: 32px; }
+  .maya-theme-swatches { grid-template-columns: 1fr 1fr; }
 }
 /* Dialogs come up from the bottom, within reach of a thumb. */
-@media (max-width: 600px) and (min-height: 481px) {
+/* The first size also covers phones whose keyboard is open, which are short but not on their side. */
+@media (max-width: 540px), (max-width: 600px) and (min-height: 481px) {
   .maya-modal-backdrop { padding: 0; place-items: end stretch; }
   .maya-modal, .maya-call-modal { width: 100%; max-height: calc(100dvh - 40px - env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; animation: maya-sheet .24s cubic-bezier(.2, .8, .3, 1); }
 }

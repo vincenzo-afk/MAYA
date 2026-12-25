@@ -43,7 +43,7 @@ The experience is user-scoped. Messages, memories, mood entries, daily check-ins
 | Conversation    | Streamed text responses over Server-Sent Events (SSE), emotion labeling, English/Hinglish-friendly prompting, and persisted history.      |
 | Continuity      | Durable memory candidates for personal facts, relationship context, recurring mood, and meaningful topics.                                |
 | Voice           | Voice-note recording and server-side transcription, browser speech synthesis, and browser speech-recognition call mode where supported.   |
-| Expression      | Emoji reactions, GIFs, and stickers inside the private conversation.                                                                      |
+| Expression      | Emoji reactions, animated GIFs, and stickers from both sides: Maya sends them when they fit the moment, and always when asked.             |
 | Activities      | Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and a voice game. |
 | Co-watching     | YouTube videos and video files from the device. Maya follows with still frames, short sound clips, and chat about the current moment. |
 | Account privacy | Passwordless Supabase email verification, a first-party signed session cookie, and user-scoped server procedures.                         |
@@ -190,6 +190,14 @@ The development script runs `tsx watch server/_core/index.ts`. The server prefer
 
 Speech recognition is not available in every browser. The client displays a fallback when the capability is missing. [9]
 
+### GIFs and stickers
+
+Open the smiley beside the message box to send a GIF or sticker; Maya replies to it. She can also send one herself, or react to your message. She only chooses from the set in `shared/mayaMedia.ts`, whose files are served from `client/public/gifs`, so no outside GIF service or extra API key is involved. She does not send pictures when a message sounds distressed.
+
+### Add to a home screen
+
+On a hosted HTTPS address, use the browser's **Add to Home Screen** or **Install** option to open Maya in her own window. She still needs an internet connection.
+
 ### Activities and co-watching
 
 Open the activities drawer to choose a game, a prompt-based activity, the voice game, or YouTube co-watching. Game progress is saved through the authenticated `maya.saveGameSession` procedure. For co-watching, paste a YouTube link or choose a video file. Maya can see and hear a file directly. YouTube does not let other sites read its player, so **Let Maya watch** asks the browser to share the tab; this needs a desktop browser. Without it, Maya only knows the title and position. Frames and sound clips go to Groq through `maya.watchVideo` and are not stored; questions and answers join the normal chat. Groq limits image requests far more tightly than sound, so Maya listens continuously, looks when asked, and otherwise glances every few minutes. When the image limit is reached she answers from what she heard. [10] [11]
@@ -312,7 +320,7 @@ MAYA/
 - ✅ Streamed emotional text chat with persisted context.
 - ✅ Server-side voice-note transcription and private media storage.
 - ✅ Browser voice-call mode and ten playback-style presets.
-- ✅ Emoji reactions, GIFs, and stickers.
+- ✅ Emoji reactions, GIFs, and stickers, sent by you or by Maya.
 - ✅ Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and voice activities.
 - ✅ Co-watching for YouTube and local video files, with Maya seeing and hearing the video.
 - ✅ Automatic, light, and dark appearance; keyboard play on every board; layouts for phones, tablets, and large screens.

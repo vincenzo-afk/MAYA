@@ -16,7 +16,7 @@
 .maya-stage-heading p { margin: 2px 0 0; color: var(--muted); }
 .maya-stage-heading > button, .maya-stage-actions button, .maya-difficulty-picker button, .maya-social-card > div button, .maya-discuss-button, .maya-riddle > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 500; }
 :is(.maya-stage-heading > button, .maya-stage-actions button, .maya-difficulty-picker button, .maya-social-card > div button, .maya-discuss-button, .maya-riddle > button):hover:not(:disabled) { background: var(--hover); }
-.maya-stage-actions { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.maya-stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 16px; }
 .maya-stage-actions button, .maya-inline-form button { border: 0; background: var(--fill); color: #fff; font-weight: 600; }
 .maya-stage-actions button:hover:not(:disabled) { background: var(--fill); filter: brightness(.93); }
 .maya-stage-actions span { color: var(--muted); font-size: .875rem; }
@@ -195,13 +195,13 @@
   .maya-game-stage { padding: 18px 14px calc(28px + env(safe-area-inset-bottom)); }
   .maya-riddle, .maya-social-card { padding: 28px 18px; }
 }
-@media (max-width: 760px) and (min-height: 481px) {
+@media (max-width: 540px), (max-width: 760px) and (min-height: 481px) {
   .maya-activity-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .maya-activity-layout > nav { position: relative; display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
   .maya-activity-layout > nav button { flex: none; white-space: nowrap; }
 }
 /* A phone on its side is short, so the board always goes beside its controls. */
-@media (max-width: 960px) and (max-height: 480px) {
+@media (min-width: 541px) and (max-width: 960px) and (max-height: 480px) {
   .maya-activity-modal > h2 { padding: 10px 64px 10px 18px; }
   .maya-activity-modal > .maya-close { top: 1px; }
   .maya-activity-layout { grid-template-columns: 10.5rem minmax(0, 1fr); }
@@ -214,6 +214,13 @@
   .maya-stage-heading { margin-bottom: 10px; }
   .maya-difficulty-picker { flex-wrap: wrap; }
 }
+/* Small phones on their side, and zoomed-in windows: the list shrinks to icons so the board stays usable. */
+@media (min-width: 541px) and (max-width: 720px) and (max-height: 480px) {
+  .maya-activity-layout { grid-template-columns: 3.75rem minmax(0, 1fr); }
+  .maya-activity-layout > nav button { justify-content: center; gap: 0; padding: 0; font-size: 0; }
+  .maya-activity-layout > nav svg { width: 20px; height: 20px; }
+}
+@media (max-width: 540px) and (max-height: 480px) { .maya-activity-modal > h2 { padding-block: 9px; } .maya-activity-modal > .maya-close { top: 0; } }
 @media (pointer: coarse) {
   .maya-activity-layout > nav button, .maya-stage-heading > button, .maya-stage-actions button, .maya-difficulty-picker button, .maya-discuss-button, .maya-riddle > button, .maya-watch-bar :is(button, label), .maya-watch-chips button { min-height: 44px; }
 }

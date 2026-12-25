@@ -1,4 +1,5 @@
 import { invokeLLM, invokeLLMStream, type Message } from "./_core/llm";
+import { createTagFilter, describeForPrompt, extractMayaExtras, isMediaMessage, mediaGuidance, type MayaMediaMessage } from "./mayaMedia";
 import {
   createMemory,
   createMessage,
@@ -36,7 +37,7 @@ Keep replies concise and human: usually one to four short sentences. Vary your o
 You are AI, not a human with a body or physical life. Never claim consciousness, real-world experiences, exclusive devotion, jealousy, or a need for the user to stay with you. Never pressure the user to depend on you or withdraw from real people. Offer supportive friendship, not medical, legal, financial, crisis, or professional advice. For crisis or self-harm content, respond calmly, encourage immediate local emergency or crisis support, and invite the user to contact a trusted person nearby. Output only Maya's reply as ordinary conversational text: exactly one reply, with no alternative versions, notes, or comments about it.`;
 
 function messageHistoryToPrompt(messages: Awaited<ReturnType<typeof getRecentMessages>>) {
-  return messages.reverse().map((message) => `${message.role === "maya" ? "Maya" : "User"}: ${message.content}`).join("\n");
+  return messages.reverse().map((message) => `${message.role === "maya" ? "Maya" : "User"}: ${describeForPrompt(message.content)}`).join("\n");
 }
 
 async function buildMayaContext(userId: number, message: MayaMessageInput): Promise<Message[]> {
@@ -46,10 +47,13 @@ async function buildMayaContext(userId: number, message: MayaMessageInput): Prom
     getOrCreateRelationship(userId),
   ]);
   const memoryContext = memories.length ? memories.map((memory) => `• ${memory.category}: ${memory.detail}`).join("\n") : "No saved memories yet.";
+  // Newest first at this point; messageHistoryToPrompt reverses the list.
+  const sentRecently = recentMessages.filter((entry) => entry.role === "maya").slice(0, 4).some((entry) => isMediaMessage(entry.content));
   const conversationContext = messageHistoryToPrompt(recentMessages) || "This is the first conversation.";
+  const isDistress = inferStreamEmotion(message.content).label === "concerned";
   return [
-    { role: "system", content: MAYA_STREAM_SYSTEM_PROMPT },
-    { role: "user", content: `Relationship context: rapport is ${relationship.rapportScore}/100, preferred tone is ${relationship.preferredTone}, recurring mood is ${relationship.recurringMood ?? "not known"}, last meaningful topic is ${relationship.lastMeaningfulTopic ?? "not known"}. A private local signal suggests the user's newest message may feel ${inferStreamEmotion(message.content).userMood}; use this only as quiet guidance and never expose the label. Use all context gently, never as leverage.\n\nKnown user memories:\n${memoryContext}\n\nRecent conversation:\n${conversationContext}\n\nUser's newest message: ${message.content}` },
+    { role: "system", content: isDistress ? MAYA_STREAM_SYSTEM_PROMPT : `${MAYA_STREAM_SYSTEM_PROMPT}\n\n${mediaGuidance(sentRecently)}` },
+    { role: "user", content: `Relationship context: rapport is ${relationship.rapportScore}/100, preferred tone is ${relationship.preferredTone}, recurring mood is ${relationship.recurringMood ?? "not known"}, last meaningful topic is ${relationship.lastMeaningfulTopic ?? "not known"}. A private local signal suggests the user's newest message may feel ${inferStreamEmotion(message.content).userMood}; use this only as quiet guidance and never expose the label. Use all context gently, never as leverage.\n\nKnown user memories:\n${memoryContext}\n\nRecent conversation:\n${conversationContext}\n\nUser's newest message: ${describeForPrompt(message.content)}` },
   ];
 }
 
@@ -93,6 +97,7 @@ export async function streamMayaReply(userId: number, message: MayaMessageInput,
   let buffer = "";
   let reply = "";
   let finished = false;
+  const visible = createTagFilter(onDelta);
   while (!finished) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -106,17 +111,20 @@ export async function streamMayaReply(userId: number, message: MayaMessageInput,
       try {
         const parsed = JSON.parse(data) as { choices?: Array<{ delta?: { content?: string } }> };
         const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) { reply += delta; onDelta(delta); }
+        if (delta) { reply += delta; visible.push(delta); }
       } catch {
         // Ignore non-content keep-alive frames from the upstream provider.
       }
     }
   }
+  visible.end();
   return reply.trim();
 }
 
-export async function finalizeStreamedMayaReply(userId: number, userContent: string, reply: string) {
+export async function finalizeStreamedMayaReply(userId: number, userContent: string, rawReply: string) {
   const emotion = inferStreamEmotion(userContent);
+  const extras = extractMayaExtras(rawReply);
+  const media = emotion.label === "concerned" ? undefined : extras.media;
   const memoryCandidates = extractStreamMemories(userContent);
   const checkIn = await getDailyCheckInForDate(userId, new Date().toISOString().slice(0, 10));
   await Promise.all([
@@ -124,7 +132,11 @@ export async function finalizeStreamedMayaReply(userId: number, userContent: str
     updateRelationship(userId, { mood: emotion.userMood, topic: memoryCandidates[0]?.topic }),
     ...memoryCandidates.map((memory) => createMemory(userId, memory.topic, memory.detail, memory.category)),
   ]);
-  return createMessage({ userId, role: "maya", kind: "text", content: reply || "I’m here with you. Could you say that one more time?", emotion: emotion.label, emotionIntensity: emotion.intensity });
+  const feeling = { emotion: emotion.label, emotionIntensity: emotion.intensity };
+  const sendMedia = (item: MayaMediaMessage) => createMessage({ userId, role: "maya", kind: "activity", ...item, ...feeling });
+  if (media && !extras.text) return { mayaMessage: await sendMedia(media), reaction: extras.reaction };
+  const mayaMessage = await createMessage({ userId, role: "maya", kind: "text", content: extras.text || "I’m here with you. Could you say that one more time?", ...feeling });
+  return { mayaMessage, mediaMessage: media ? await sendMedia(media) : undefined, reaction: extras.reaction };
 }
 
 export async function generateMayaReply(userId: number, message: MayaMessageInput): Promise<BrainResult> {
@@ -178,6 +190,8 @@ export async function generateMayaReply(userId: number, message: MayaMessageInpu
   });
   const rawContent = response.choices?.[0]?.message?.content;
   const parsed: BrainResult = typeof rawContent === "string" ? JSON.parse(rawContent) : { reply: "I'm here with you. Could you say that one more time?", emotion: { label: "caring", intensity: 3, userMood: "unclear" }, memoryCandidates: [] };
+  // Voice replies are spoken-style text, so a tag copied from the history is only removed.
+  parsed.reply = extractMayaExtras(parsed.reply).text || "I'm here with you. Could you say that one more time?";
   const checkIn = await getDailyCheckInForDate(userId, new Date().toISOString().slice(0, 10));
   await Promise.all([
     saveMood(userId, parsed.emotion.userMood, parsed.emotion.label, parsed.emotion.intensity, checkIn?.id),

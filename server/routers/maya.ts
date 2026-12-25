@@ -18,6 +18,8 @@ import {
   updatePreferences,
 } from "../db";
 import { generateMayaReply, inferStreamEmotion } from "../mayaBrain";
+import { gifMessage } from "../mayaMedia";
+import { MAYA_GIFS, MAYA_STICKERS, type MayaGif } from "../../shared/mayaMedia";
 import { clockTime, hearVideo, watchWithMaya } from "../mayaWatch";
 
 const messageInput = z.object({
@@ -100,16 +102,14 @@ export const mayaRouter = router({
     emoji: z.string().min(1).max(8),
   })).mutation(({ ctx, input }) => toggleMessageReaction(ctx.user.id, input.messageId, input.emoji)),
 
-  sendMedia: protectedProcedure.input(z.object({
-    type: z.enum(["GIF", "sticker"]),
-    mediaUrl: z.string().url().max(2048).optional(),
-    sticker: z.string().min(1).max(16).optional(),
-  }).refine((input) => input.type === "GIF" ? Boolean(input.mediaUrl) : Boolean(input.sticker), "Select a GIF or sticker first.")).mutation(({ ctx, input }) => createMessage({
+  sendMedia: protectedProcedure.input(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("GIF"), gif: z.enum(MAYA_GIFS.map((gif) => gif.id) as [MayaGif["id"], ...MayaGif["id"][]]) }),
+    z.object({ type: z.literal("sticker"), sticker: z.enum(MAYA_STICKERS) }),
+  ])).mutation(({ ctx, input }) => createMessage({
     userId: ctx.user.id,
     role: "user",
     kind: "activity",
-    content: input.type === "GIF" ? "GIF" : `Sticker: ${input.sticker}`,
-    mediaUrl: input.type === "GIF" ? input.mediaUrl : undefined,
+    ...(input.type === "GIF" ? gifMessage(input.gif)! : { content: `Sticker: ${input.sticker}` }),
   })),
 
   memories: protectedProcedure.query(({ ctx }) => getMemories(ctx.user.id, 100)),

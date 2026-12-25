@@ -12,7 +12,7 @@ import { serveStatic, setupVite } from "./vite";
 import { isLocalStorageMode } from "../localStore";
 import { getSupabaseServerClient } from "../supabaseConfig";
 import { HttpError } from "@shared/_core/errors";
-import { createMessage, getOwnUserMessage } from "../db";
+import { createMessage, getOwnUserMessage, toggleMessageReaction } from "../db";
 import { finalizeStreamedMayaReply, streamMayaReply } from "../mayaBrain";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -66,12 +66,15 @@ async function startServer() {
       const retryMessageId = Number(req.body?.retryMessageId);
       const saved = Number.isSafeInteger(retryMessageId) && retryMessageId > 0 ? await getOwnUserMessage(user.id, retryMessageId) : undefined;
       const userMessage = saved?.content === content ? saved : await createMessage({ userId: user.id, role: "user", kind: "text", content });
+      if (!userMessage) throw new Error("The message was not saved.");
       send("user", userMessage);
       const reply = await streamMayaReply(user.id, { content, kind: "text" }, (delta) => {
         if (!finished) send("delta", { delta });
       });
-      const mayaMessage = await finalizeStreamedMayaReply(user.id, content, reply);
-      if (!finished) send("done", { mayaMessage });
+      const { mayaMessage, mediaMessage, reaction } = await finalizeStreamedMayaReply(user.id, content, reply);
+      const alreadyReacted = reaction && userMessage.reactions?.includes(reaction);
+      const reactions = reaction && !alreadyReacted ? await toggleMessageReaction(user.id, userMessage.id, reaction) : undefined;
+      if (!finished) send("done", { mayaMessage, mediaMessage, reactions, userMessageId: userMessage.id });
     } catch (error) {
       const expected = error instanceof HttpError;
       if (!expected) console.error("[MayaStream] failed:", error);

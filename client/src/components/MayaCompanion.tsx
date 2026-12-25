@@ -38,14 +38,8 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { gifPath, isGifMessage, isStickerMessage, MAYA_GIFS, MAYA_REACTIONS, MAYA_STICKERS, type MayaGif } from "@shared/mayaMedia";
 
-const EMOJI_REACTIONS = ["♥", "😊", "✨", "😂", "🥺"];
-const GIF_CHOICES = [
-  { label: "Happy dance", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif" },
-  { label: "Big hug", url: "https://media.giphy.com/media/od5H3PmEG5EVq/giphy.gif" },
-  { label: "Sparkle", url: "https://media.giphy.com/media/26gsspfbt1HfVQ9va/giphy.gif" },
-];
-const STICKER_CHOICES = ["🌷", "🤗", "☕", "🎉", "🌙", "🐣", "💌", "🎧"];
 
 type LocalMessage = {
   id: number;
@@ -290,11 +284,11 @@ export default function MayaCompanion() {
     streamMayaMessage(result.mayaMessage, speakAfter);
   };
 
-  const submitMessage = async (content = messageText, speakAfter = false, retryMessageId?: number) => {
+  const submitMessage = async (content = messageText, speakAfter = false, retryMessageId?: number, original = messages.find((item) => item.id === retryMessageId)) => {
     const trimmed = content.trim();
     if (!trimmed || isStreamingRef.current) return;
     const optimisticId = -Date.now();
-    const optimisticMessage: LocalMessage = { id: optimisticId, role: "user", kind: "text", content: trimmed, createdAt: new Date(), status: "pending" };
+    const optimisticMessage: LocalMessage = { id: optimisticId, role: "user", kind: original?.kind ?? "text", mediaUrl: original?.mediaUrl, content: trimmed, createdAt: new Date(), status: "pending" };
     let userMessageId = optimisticId;
     if (content === messageText) setMessageText("");
     setFailedSend(null);
@@ -312,6 +306,8 @@ export default function MayaCompanion() {
       const decoder = new TextDecoder();
       let buffer = "";
       let completedReply: LocalMessage | null = null;
+      let sentMedia: LocalMessage | null = null;
+      let addedReactions: { id: number; reactions: string[] } | null = null;
       const consumeFrame = (frame: string) => {
         const event = frame.split("\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
         const data = frame.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
@@ -326,7 +322,11 @@ export default function MayaCompanion() {
             setMessages((current) => [...current, { id: optimisticId - 1, role: "maya", kind: "text", content: payload.delta, createdAt: new Date() }]);
           } else setMessages((current) => current.map((message) => message.id === optimisticId - 1 ? { ...message, content: `${message.content}${payload.delta}` } : message));
         }
-        if (event === "done") completedReply = payload.mayaMessage as LocalMessage;
+        if (event === "done") {
+          completedReply = payload.mayaMessage as LocalMessage;
+          sentMedia = (payload.mediaMessage as LocalMessage | undefined) ?? null;
+          if (payload.reactions) addedReactions = { id: payload.userMessageId, reactions: payload.reactions };
+        }
         if (event === "error") throw new Error(payload.message || "Maya could not reply just now.");
       };
       while (true) {
@@ -341,8 +341,12 @@ export default function MayaCompanion() {
       const finalReply = completedReply as LocalMessage | null;
       if (finalReply) {
         setMessages((current) => assistantStarted ? current.map((message) => message.id === optimisticId - 1 ? finalReply : message) : [...current, finalReply]);
-        if (!callOpenRef.current) setAnnouncement(`Maya: ${finalReply.content}`);
-        if (speakAfter && callOpenRef.current) { setCallStatus("ready"); speak(finalReply.content); }
+        const media = sentMedia as LocalMessage | null;
+        const reacted = addedReactions as { id: number; reactions: string[] } | null;
+        if (media) setMessages((current) => [...current, media]);
+        if (reacted) setMessages((current) => current.map((message) => message.id === reacted.id ? { ...message, reactions: reacted.reactions } : message));
+        if (!callOpenRef.current) setAnnouncement(`Maya: ${[finalReply.content, media?.content].filter(Boolean).join(". ")}`);
+        if (speakAfter && callOpenRef.current) { setCallStatus("ready"); if (finalReply.kind !== "activity") speak(finalReply.content); }
       } else if (!assistantStarted) throw new Error("Maya's reply did not complete. Please try again.");
       if (showCall) setCallTranscript("");
       setStreaming(false);
@@ -365,9 +369,16 @@ export default function MayaCompanion() {
     });
   };
 
-  const sendMedia = (input: { type: "GIF"; mediaUrl: string } | { type: "sticker"; sticker: string }) => {
+  const sendMedia = (input: { type: "GIF"; gif: MayaGif["id"] } | { type: "sticker"; sticker: (typeof MAYA_STICKERS)[number] }) => {
+    if (isStreamingRef.current) { toast.info("Let Maya finish her reply first."); return; }
     mediaMutation.mutate(input, {
-      onSuccess: (message) => { followLatest(true); setMessages((current) => [...current, message as LocalMessage]); setShowMediaPicker(false); utils.maya.bootstrap.invalidate(); },
+      onSuccess: (saved) => {
+        const message = saved as LocalMessage;
+        setShowMediaPicker(false);
+        setMessages((current) => [...current, message]);
+        // The picture is already saved; this asks Maya to answer that same message.
+        void submitMessage(message.content, false, message.id, message);
+      },
       onError: (error) => toast.error(error.message || "That media message could not be sent."),
     });
   };
@@ -519,11 +530,11 @@ export default function MayaCompanion() {
         {!hasMessages && bootstrap.isError && <div className="maya-empty-conversation"><Avatar src={mayaPhoto} mood="thoughtful" size="lg"/><h2>Your chat didn’t load</h2><p>Nothing is lost. Check your connection and try again.</p><button className="maya-primary-button" disabled={bootstrap.isFetching} onClick={() => void bootstrap.refetch()}>{bootstrap.isFetching ? "Loading…" : "Reload chat"}</button></div>}
         {!hasMessages && bootstrap.isSuccess && <div className="maya-empty-conversation"><Avatar src={mayaPhoto} mood="joyful" size="lg"/><h2>Hey {userFirstName}. <br/>How are you, really?</h2><p>Say anything. This chat is just for you.</p><div className="maya-suggestion-grid">{["I just need someone to talk to", "Tell me something that’ll make me smile", "Can we plan my evening?", "Let’s play something"].map((prompt) => <button key={prompt} onClick={() => void submitMessage(prompt)}>{prompt}</button>)}</div></div>}
         {messages.map((message, index) => <Fragment key={message.id}>{(index === 0 || dayKey(message.createdAt) !== dayKey(messages[index - 1]?.createdAt)) && <div className="maya-date-divider"><span>{dayLabel(message.createdAt)}</span></div>}<article className={`maya-message ${message.role === "user" ? "from-user" : "from-maya"} ${message.id < 0 ? "entering" : ""} ${message.status === "failed" ? "failed" : ""} ${shouldVisuallyGroupMessages(messages[index - 1], message) ? "grouped" : ""}`}><div className="maya-message-stack"><div className="maya-bubble">
-          {message.kind === "activity" && message.content === "GIF" && message.mediaUrl && <img className="maya-gif" src={message.mediaUrl} alt="GIF shared in the conversation"/>}
-          {message.kind === "activity" && message.content.startsWith("Sticker:") && <div className="maya-sticker">{message.content.replace("Sticker: ", "")}</div>}
+          {message.kind === "activity" && isGifMessage(message.content) && message.mediaUrl && <img className="maya-gif" src={message.mediaUrl} alt={message.content === "GIF" ? "GIF" : message.content}/>}
+          {message.kind === "activity" && isStickerMessage(message.content) && <div className="maya-sticker" role="img" aria-label={message.content}>{message.content.replace("Sticker: ", "")}</div>}
           {message.kind === "voice" && message.role === "user" && <div className="maya-voice-label"><Waves size={14}/> Voice note · transcribed by Maya</div>}
           {message.kind !== "activity" && <p>{message.content || (message.role === "maya" && isStreaming ? <span className="maya-dots"><i/><i/><i/></span> : "")}</p>}
-        </div><div className="maya-message-meta">{message.role === "maya" && message.content && !(isStreaming && index === messages.length - 1) && <button className="maya-listen-button" onClick={() => speak(message.content)} aria-label="Listen to Maya's reply"><Play size={11}/> Listen</button>}<span>{shortTime(message.createdAt)}</span>{message.role === "user" && <span className={message.status === "failed" ? "maya-message-failed" : "maya-delivery"} aria-label={deliveryStatusLabel(message.status)} title={deliveryStatusLabel(message.status)}>{message.status === "pending" ? <Clock3 size={12}/> : message.status === "failed" ? "Not sent" : <CheckCheck size={14}/>}</span>}</div><div className="maya-reactions"><div className="maya-reaction-chips">{message.reactions?.map((reaction, reactionIndex) => <span key={`${reaction}-${reactionIndex}`}>{reaction}</span>)}</div><button className="maya-add-reaction" onClick={() => setReactionTarget(reactionTarget === message.id ? null : message.id)} aria-label="Add reaction" aria-expanded={reactionTarget === message.id}><SmilePlus size={16}/></button>{reactionTarget === message.id && <div className="maya-reaction-picker" role="group" aria-label="Choose a reaction">{EMOJI_REACTIONS.map((emoji) => <button key={emoji} onClick={() => reactToMessage(message.id, emoji)} aria-label={`React ${emoji}`}>{emoji}</button>)}</div>}</div></div></article></Fragment>)}
+        </div><div className="maya-message-meta">{message.role === "maya" && message.kind !== "activity" && message.content && !(isStreaming && index === messages.length - 1) && <button className="maya-listen-button" onClick={() => speak(message.content)} aria-label="Listen to Maya's reply"><Play size={11}/> Listen</button>}<span>{shortTime(message.createdAt)}</span>{message.role === "user" && <span className={message.status === "failed" ? "maya-message-failed" : "maya-delivery"} aria-label={deliveryStatusLabel(message.status)} title={deliveryStatusLabel(message.status)}>{message.status === "pending" ? <Clock3 size={12}/> : message.status === "failed" ? "Not sent" : <CheckCheck size={14}/>}</span>}</div><div className="maya-reactions"><div className="maya-reaction-chips">{message.reactions?.map((reaction, reactionIndex) => <span key={`${reaction}-${reactionIndex}`}>{reaction}</span>)}</div><button className="maya-add-reaction" onClick={() => setReactionTarget(reactionTarget === message.id ? null : message.id)} aria-label="Add reaction" aria-expanded={reactionTarget === message.id}><SmilePlus size={16}/></button>{reactionTarget === message.id && <div className="maya-reaction-picker" role="group" aria-label="Choose a reaction">{MAYA_REACTIONS.map((emoji) => <button key={emoji} onClick={() => reactToMessage(message.id, emoji)} aria-label={`React ${emoji}`}>{emoji}</button>)}</div>}</div></div></article></Fragment>)}
         {(voiceMutation.isPending || (isStreaming && messages[messages.length - 1]?.role === "user")) && <div className="maya-pending" aria-hidden="true"><span className="maya-dots"><i/><i/><i/></span></div>}
         {failedSend && <div className="maya-retry-row" role="alert"><span>Message not delivered.</span><button onClick={() => void submitMessage(failedSend.text, false, failedSend.messageId)}>Try again <RotateCcw size={13}/></button></div>}
       </div></div>
@@ -541,7 +552,7 @@ export default function MayaCompanion() {
 
     {showVoicePicker && <MayaDialog title="Maya’s voice" closeLabel="Close voice styles" onClose={() => setShowVoicePicker(false)}><p>Tap a style to hear it. Your browser provides the voices, so they vary by device.</p><div className="maya-voice-grid">{MAYA_VOICE_STYLES.map((voice, index) => <button key={voice.name} className={voiceStyle === index ? "selected" : ""} aria-pressed={voiceStyle === index} onClick={() => updateVoiceStyle(index)}><strong>{voice.name}</strong><small>{voice.tagline}</small><Play size={14}/></button>)}</div></MayaDialog>}
 
-    {showMediaPicker && <MayaDialog title="GIFs and stickers" closeLabel="Close GIFs and stickers" onClose={() => setShowMediaPicker(false)}><div className="maya-gif-grid">{GIF_CHOICES.map((gif) => <button key={gif.label} onClick={() => sendMedia({ type: "GIF", mediaUrl: gif.url })}><img src={gif.url} alt={gif.label}/><span>{gif.label}</span></button>)}</div><div className="maya-sticker-grid">{STICKER_CHOICES.map((sticker) => <button key={sticker} onClick={() => sendMedia({ type: "sticker", sticker })}>{sticker}</button>)}</div></MayaDialog>}
+    {showMediaPicker && <MayaDialog title="GIFs and stickers" closeLabel="Close GIFs and stickers" onClose={() => setShowMediaPicker(false)}><h3>Stickers</h3><div className="maya-sticker-grid">{MAYA_STICKERS.map((sticker) => <button key={sticker} disabled={mediaMutation.isPending} aria-label={`Send ${sticker}`} onClick={() => sendMedia({ type: "sticker", sticker })}>{sticker}</button>)}</div><h3>GIFs</h3><div className="maya-gif-grid">{MAYA_GIFS.map((gif) => <button key={gif.id} disabled={mediaMutation.isPending} onClick={() => sendMedia({ type: "GIF", gif: gif.id })}><img src={gifPath(gif.id)} alt="" loading="lazy" width="200" height="200"/><span>{gif.label}</span></button>)}</div></MayaDialog>}
 
     {showActivities && <MayaActivities onClose={() => setShowActivities(false)} onDiscuss={(message) => { setShowActivities(false); void submitMessage(message); }}/>} 
     {showCall && <MayaDialog title="Call with Maya" hideTitle closeLabel="End call" className="maya-call-modal" dismissOutside={false} onClose={() => closeMayaCall(recognitionRef.current, window.speechSynthesis, setIsListening, setCallStatus, setShowCall)}><Avatar src={mayaPhoto} mood={callStatus === "thinking" ? "thoughtful" : callStatus === "speaking" ? "joyful" : "caring"} size="lg"/><h2 aria-live="polite">{callStatus === "listening" ? "I’m listening…" : callStatus === "thinking" ? "Let me think…" : callStatus === "speaking" ? "Maya is speaking" : "Talk to Maya"}</h2><p>{callTranscript || "Tap the microphone to talk. Maya will reply out loud."}</p><div className={`maya-wave-bars ${callStatus === "listening" || callStatus === "speaking" ? "active" : ""}`}>{Array.from({ length: 22 }).map((_, index) => <i key={index} style={{ height: `${18 + ((index * 19) % 36)}px` }}/>)}</div><button className={`maya-call-mic ${isListening ? "live" : ""}`} onClick={isListening ? stopListening : startListening} aria-label={isListening ? "Stop listening" : "Start talking"}>{isListening ? <MicOff size={22}/> : <Mic size={22}/>}</button><small>Works best in Chrome</small></MayaDialog>}

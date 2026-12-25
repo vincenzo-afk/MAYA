@@ -74,6 +74,12 @@ describe("Maya protected companion APIs", () => {
     expect(transcribeAudio).toHaveBeenCalledWith(expect.objectContaining({ mimeType, fileName }));
   });
 
+  it("accepts only GIFs from Maya's own set", async () => {
+    dbMocks.createMessage.mockImplementation(async (message) => message);
+    await expect(caller().maya.sendMedia({ type: "GIF", gif: "hug" })).resolves.toMatchObject({ userId: 42, kind: "activity", content: "GIF: Big hug", mediaUrl: "/gifs/hug.webp" });
+    await expect(caller().maya.sendMedia({ type: "GIF", gif: "https://evil.example/x.gif" as "hug" })).rejects.toThrow();
+  });
+
   it("rejects uploads that are not audio", () => {
     expect(() => decodeAudioDataUrl("data:text/html;base64,QUJD")).toThrow("could not be read");
   });
