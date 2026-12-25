@@ -12,11 +12,11 @@ export function Section({ title, hint, children }: { title: string; hint?: React
 }
 
 export function Choice<T extends string>({ title, hint, value, options, onChange }: { title: string; hint?: string; value: T; options: ReadonlyArray<readonly [T, string]>; onChange: (value: T) => void }) {
-  return <Section title={title} hint={hint}><div className="maya-segmented" role="group" aria-label={title}>{options.map(([key, label]) => <button key={key} aria-pressed={value === key} onClick={() => onChange(key)}>{label}</button>)}</div></Section>;
+  return <Section title={title} hint={hint}><div className="maya-segmented" role="group" aria-label={title}>{options.map(([key, label]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>{label}</button>)}</div></Section>;
 }
 
 export function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: (on: boolean) => void }) {
-  return <button className="maya-toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}><span><strong>{label}</strong>{hint && <small>{hint}</small>}</span><i aria-hidden="true"/></button>;
+  return <button type="button" className="maya-toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}><span><strong>{label}</strong>{hint && <small>{hint}</small>}</span><i aria-hidden="true"/></button>;
 }
 
 /** Saves when the user leaves the field, so nothing is sent on every key press. */

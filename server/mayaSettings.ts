@@ -19,13 +19,18 @@ const companion = z.object({
   callMe: personName,
   aboutMe: z.string().trim().max(800),
   style: z.string().trim().max(800),
+  formality: z.enum(["casual", "normal", "polite"]),
+  hindiYou: z.enum(["auto", "tu", "tum", "aap"]),
+  interests: z.string().trim().max(300),
   length: z.enum(["short", "balanced", "detailed"]),
   language: z.enum(["auto", "english", "hinglish", "hindi"]),
   emoji: z.enum(["none", "some", "lots"]),
   pictures: z.enum(FREQUENCIES),
   reactions: z.enum(FREQUENCIES),
 });
-const character = companion.pick(Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, true])) as Record<(typeof CHARACTER_FIELDS)[number], true>);
+const character = companion.pick(Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, true])) as Record<(typeof CHARACTER_FIELDS)[number], true>)
+  // Personalities saved before this choice existed.
+  .extend({ formality: companion.shape.formality.default("normal") });
 
 const groups = {
   companion: companion.partial(),
@@ -39,6 +44,11 @@ const groups = {
     photo: z.enum(["faint", "normal", "clear"]),
     avatar: z.enum(["round", "soft", "square"]),
     board: z.enum(["rose", "wood", "stone"]),
+    pieces: z.enum(["gold", "coral", "ivory"]),
+    dark: z.enum(["soft", "black"]),
+    lines: z.enum(["tight", "normal", "airy"]),
+    arrive: z.enum(["rise", "pop", "still"]),
+    menuSide: z.enum(["left", "right"]),
     width: z.enum(["normal", "wide"]),
     textSize: z.enum(["small", "normal", "large", "largest"]),
     density: z.enum(["cosy", "compact"]),
@@ -52,6 +62,9 @@ const groups = {
     clock: z.enum(["auto", "12", "24"]),
     showListen: z.boolean(),
     sound: z.boolean(),
+    tone: z.enum(["chime", "drop", "knock"]),
+    volume: z.enum(["quiet", "normal", "loud"]),
+    replies: z.enum(["live", "whole"]),
     starters: shortLines,
     greeting: z.string().trim().max(120),
     quickReplies: shortLines,
@@ -69,7 +82,7 @@ const groups = {
     handsFree: z.boolean(),
     listenIn: z.enum(["en-IN", "hi-IN", "en-US", "en-GB"]),
   }).partial(),
-  games: z.object({ level: z.enum(["relaxed", "even", "sharp"]), pace: z.enum(["quick", "normal", "slow"]), celebrate: z.boolean() }).partial(),
+  games: z.object({ level: z.enum(["relaxed", "even", "sharp"]), pace: z.enum(["quick", "normal", "slow"]), celebrate: z.boolean(), sound: z.boolean(), first: z.enum(["you", "maya", "turns"]), showMoves: z.boolean(), hidden: z.array(z.string().regex(/^\w{1,24}$/)).max(60) }).partial(),
   learn: z.boolean(),
   characters: z.array(character).max(MAX_CHARACTERS).refine((list) => new Set(list.map((entry) => entry.name)).size === list.length, "Each saved personality needs its own name."),
 };

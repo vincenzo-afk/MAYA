@@ -344,6 +344,8 @@ export default function MayaCompanion() {
       let addedReactions: { id: number; reactions: string[] } | null = null;
       const showSaved = (saved: LocalMessage) => { userMessageId = saved.id; setMessages((current) => current.map((item) => item.id === optimisticId ? saved : item)); };
       const showDelta = (delta: string) => {
+        // The finished reply is added in one piece further down.
+        if (settings.chat.replies === "whole" && !speakAfter) return;
         if (!assistantStarted) {
           assistantStarted = true;
           setMessages((current) => [...current, { id: optimisticId - 1, role: "maya", kind: "text", content: delta, createdAt: new Date() }]);
@@ -404,7 +406,7 @@ export default function MayaCompanion() {
         const reacted = addedReactions as { id: number; reactions: string[] } | null;
         if (media) setMessages((current) => [...current, media]);
         if (reacted) setMessages((current) => current.map((message) => message.id === reacted.id ? { ...message, reactions: reacted.reactions } : message));
-        if (!callOpenRef.current && settings.chat.sound && !settings.voice.readAloud) playReplySound();
+        if (!callOpenRef.current && settings.chat.sound && !settings.voice.readAloud) playReplySound(settings.chat.tone, settings.chat.volume);
         if (!callOpenRef.current && settings.voice.readAloud && finalReply.kind !== "activity") speak(finalReply.content);
         if (!callOpenRef.current) setAnnouncement(`${name}: ${[finalReply.content, media?.content].filter(Boolean).join(". ")}`);
         if (speakAfter && callOpenRef.current) { setCallStatus("ready"); if (finalReply.kind !== "activity") speak(finalReply.content); else listenAgain(); }
@@ -637,7 +639,7 @@ export default function MayaCompanion() {
 
     {showMediaPicker && <MayaDialog title="GIFs and stickers" closeLabel="Close GIFs and stickers" onClose={() => setShowMediaPicker(false)}><h3>Stickers</h3><div className="maya-sticker-grid">{MAYA_STICKERS.map((sticker) => <button key={sticker} disabled={mediaMutation.isPending} aria-label={`Send ${sticker}`} onClick={() => sendMedia({ type: "sticker", sticker })}>{sticker}</button>)}</div><h3>GIFs</h3><div className="maya-gif-grid">{MAYA_GIFS.map((gif) => <button key={gif.id} disabled={mediaMutation.isPending} onClick={() => sendMedia({ type: "GIF", gif: gif.id })}><img src={gifPath(gif.id)} alt="" loading="lazy" width="200" height="200"/><span>{gif.label}</span></button>)}</div></MayaDialog>}
 
-    {showActivities && <MayaActivities settings={settings.games} listenIn={settings.voice.listenIn} callMe={settings.companion.callMe} onLevel={(level) => changeSettings({ games: { level } })} onClose={() => setShowActivities(false)} onDiscuss={(message) => { setShowActivities(false); void submitMessage(message); }}/>}
+    {showActivities && <MayaActivities settings={settings.games} pieces={settings.look.pieces} volume={settings.chat.volume} listenIn={settings.voice.listenIn} callMe={settings.companion.callMe} onLevel={(level) => changeSettings({ games: { level } })} onClose={() => setShowActivities(false)} onDiscuss={(message) => { setShowActivities(false); void submitMessage(message); }}/>}
     {showCall && <MayaDialog title={`Call with ${name}`} hideTitle closeLabel="End call" className="maya-call-modal" dismissOutside={false} onClose={() => { speechTurnRef.current += 1; callOpenRef.current = false; closeMayaCall(recognitionRef.current, window.speechSynthesis, setIsListening, setCallStatus, setShowCall); }}><Avatar src={mayaPhoto} mood={callStatus === "thinking" ? "thoughtful" : callStatus === "speaking" ? "joyful" : "caring"} size="lg"/><h2 aria-live="polite">{callStatus === "listening" ? "I’m listening…" : callStatus === "thinking" ? "Let me think…" : callStatus === "speaking" ? `${name} is speaking` : `Talk to ${name}`}</h2><p>{callTranscript || (settings.voice.handsFree ? `Just talk. ${name} listens again after each reply.` : "Tap the microphone to talk. You’ll hear the reply out loud.")}</p><div className={`maya-wave-bars ${callStatus === "listening" || callStatus === "speaking" ? "active" : ""}`}>{Array.from({ length: 22 }).map((_, index) => <i key={index} style={{ height: `${18 + ((index * 19) % 36)}px` }}/>)}</div><button className={`maya-call-mic ${isListening ? "live" : ""}`} onClick={isListening ? stopListening : startListening} aria-label={isListening ? "Stop listening" : "Start talking"}>{isListening ? <MicOff size={22}/> : <Mic size={22}/>}</button><small>Works best in Chrome</small></MayaDialog>}
   </main></MayaNameContext.Provider>;
 }

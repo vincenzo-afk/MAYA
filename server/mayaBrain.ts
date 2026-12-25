@@ -54,15 +54,18 @@ const ROLES = {
 };
 const HUMOUR = { low: "Keep jokes rare.", normal: "", high: "Joke and tease often, but never about something that hurts." };
 const HONESTY = { gentle: "Soften disagreement and lead with what is good.", normal: "", blunt: "Be direct: say plainly when you disagree or see a problem, without being unkind." };
+const FORMALITY = { casual: "Talk very casually: slang and short forms are fine.", normal: "", polite: "Be polite in your wording: no slang and no teasing." };
+const HINDI_YOU = { auto: "", tu: "In Hindi and Hinglish, address the user as “tu”.", tum: "In Hindi and Hinglish, address the user as “tum”.", aap: "In Hindi and Hinglish, address the user as “aap”, with the matching polite verb forms." };
 const QUESTIONS = { few: "Rarely ask questions; most replies should end without one.", normal: "", many: "Be curious and usually end with a question." };
 
 /** What the user asked for in Settings. Their own words are quoted as preferences, below the rules that keep Maya safe and honest. */
 export function describePreferences({ companion }: Pick<MayaSettings, "companion">) {
   const lines = [
     companion.callMe && `Call the user ${companion.callMe}.`,
-    PRONOUNS[companion.pronouns], ROLES[companion.role], HUMOUR[companion.humour], HONESTY[companion.honesty], QUESTIONS[companion.questions],
+    PRONOUNS[companion.pronouns], ROLES[companion.role], HUMOUR[companion.humour], HONESTY[companion.honesty], QUESTIONS[companion.questions], FORMALITY[companion.formality], HINDI_YOU[companion.hindiYou],
     LENGTHS[companion.length], LANGUAGES[companion.language], EMOJI[companion.emoji],
     companion.aboutMe && `About the user, in their words: “${companion.aboutMe}”`,
+    companion.interests && `Things the user likes to talk about: “${companion.interests}”. Bring one up when the chat runs dry, not in every reply.`,
     companion.avoid && `Do not bring these up unless the user does first: “${companion.avoid}”`,
     companion.style && `How the user wants you to be: “${companion.style}”`,
   ].filter(Boolean);

@@ -4,8 +4,8 @@ import type { RandomSource } from "./mayaGamePolicy";
 /** Rules and Maya's moves for the table games. Everything here is plain code; no AI model is asked. */
 export type Side = "user" | "maya";
 export type Outcome = Side | "draw" | null;
-const other = (side: Side): Side => side === "user" ? "maya" : "user";
-const pick = <T,>(items: readonly T[], random: RandomSource) => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
+export const other = (side: Side): Side => side === "user" ? "maya" : "user";
+export const pick = <T,>(items: readonly T[], random: RandomSource) => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 export function shuffle<T>(items: readonly T[], random: RandomSource = Math.random): T[] {
   const next = [...items];
   for (let index = next.length - 1; index > 0; index -= 1) {
@@ -16,7 +16,7 @@ export function shuffle<T>(items: readonly T[], random: RandomSource = Math.rand
 }
 
 /** Looks ahead with alpha-beta. A side may move twice in a row, so the turn is read from the state each time. */
-type Rules<S extends { turn: Side }, M> = { moves: (state: S) => M[]; play: (state: S, move: M) => S; outcome: (state: S) => Outcome; score: (state: S) => number };
+export type Rules<S extends { turn: Side }, M> = { moves: (state: S) => M[]; play: (state: S, move: M) => S; outcome: (state: S) => Outcome; score: (state: S) => number };
 const WIN = 100_000;
 function lookAhead<S extends { turn: Side }, M>(rules: Rules<S, M>, state: S, depth: number, alpha: number, beta: number): number {
   const outcome = rules.outcome(state);
@@ -31,7 +31,7 @@ function lookAhead<S extends { turn: Side }, M>(rules: Rules<S, M>, state: S, de
   }
   return best;
 }
-function chooseMove<S extends { turn: Side }, M>(rules: Rules<S, M>, state: S, depth: number, margin: number, random: RandomSource): M | undefined {
+export function chooseMove<S extends { turn: Side }, M>(rules: Rules<S, M>, state: S, depth: number, margin: number, random: RandomSource): M | undefined {
   let best = -Infinity;
   // Moves clearly worse than the best so far need no exact value, which saves most of the work.
   const ranked = rules.moves(state).map((move) => {

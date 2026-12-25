@@ -14,36 +14,40 @@ export type TableGameProps = {
   /** Turns a pause in milliseconds into one that follows the user's pace setting. */
   pause: (ms: number) => number;
   callMe: string;
+  /** Who begins the next game. Ask once for each new game, because the user may want to take turns. */
+  starts: () => rules.Side;
+  /** The colour of the user's discs, in words. */
+  mine: string;
   onWin: (win: Win) => void;
   onFresh: () => void;
   again: MutableRefObject<(() => void) | null>;
 };
 
-function useKept<T>(kept: Map<string, unknown>, key: string, create: () => T) {
+export function useKept<T>(kept: Map<string, unknown>, key: string, create: () => T) {
   const [value, setValue] = useState<T>(() => kept.has(key) ? kept.get(key) as T : create());
   kept.set(key, value);
   return [value, setValue] as const;
 }
 
 /** Plays Maya's turn after a short pause. Leaving the game stops the pause; coming back starts it again. */
-function useMayaTurn(waiting: boolean, state: unknown, delay: number, play: () => void) {
+export function useMayaTurn(waiting: boolean, state: unknown, delay: number, play: () => void) {
   const latest = useRef(play);
   latest.current = play;
   useEffect(() => { if (!waiting) return; const timer = setTimeout(() => latest.current(), delay); return () => clearTimeout(timer); }, [waiting, state]);
 }
 
-function Heading({ title, children, onReset, action = "Reset" }: { title: string; children: ReactNode; onReset?: () => void; action?: string }) {
+export function Heading({ title, children, onReset, action = "Reset" }: { title: string; children: ReactNode; onReset?: () => void; action?: string }) {
   return <div className="maya-stage-heading"><div><h3>{title}</h3><p>{children}</p></div>{onReset && <button onClick={onReset}><RotateCcw size={14}/> {action}</button>}</div>;
 }
-const Note = ({ children, thinking = false }: { children: ReactNode; thinking?: boolean }) => <div role="status" className={`maya-game-note ${thinking ? "maya-thinking-note" : ""}`}>{children}</div>;
-const Score = ({ you, maya, name }: { you: number; maya: number; name: string }) => <p className="maya-tally"><i className="user-disc"/>You: {you}<i className="maya-disc"/>{name}: {maya}</p>;
+export const Note = ({ children, thinking = false }: { children: ReactNode; thinking?: boolean }) => <div role="status" className={`maya-game-note ${thinking ? "maya-thinking-note" : ""}`}>{children}</div>;
+export const Score = ({ you, maya, name }: { you: number; maya: number; name: string }) => <p className="maya-tally"><i className="user-disc"/>You: {you}<i className="maya-disc"/>{name}: {maya}</p>;
 /** Announces the end of a round once, at the move that ended it. */
-const settle = (outcome: rules.Outcome, props: TableGameProps, mine: string, hers: string) => { if (outcome === "user") props.onWin(userWin(mine, props.callMe)); if (outcome === "maya") props.onWin(mayaWin(hers)); };
+export const settle = (outcome: rules.Outcome, props: TableGameProps, mine: string, hers: string) => { if (outcome === "user") props.onWin(userWin(mine, props.callMe)); if (outcome === "maya") props.onWin(mayaWin(hers)); };
 const place = (index: number) => `${"abcdefgh"[index % 8]}${8 - Math.floor(index / 8)}`;
 
 export function Checkers(props: TableGameProps) {
   const name = useMayaName();
-  const [state, setState] = useKept(props.kept, "checkers", rules.createCheckers);
+  const [state, setState] = useKept(props.kept, "checkers", () => ({ ...rules.createCheckers(), turn: props.starts() }));
   const [picked, setPicked] = useState<number | null>(null);
   const outcome = rules.checkersOutcome(state);
   const steps = rules.checkersSteps(state);
@@ -52,7 +56,7 @@ export function Checkers(props: TableGameProps) {
   const waiting = !outcome && state.turn === "maya";
   const go = (step: rules.CheckersStep) => { const next = rules.playCheckers(state, step); setState(next); setPicked(null); settle(rules.checkersOutcome(next), props, "I have no moves left.", "You have no moves left."); };
   useMayaTurn(waiting, state, props.pause(state.chain === null ? 900 : 500), () => { const step = rules.mayaCheckersStep(state, props.level); if (step) go(step); });
-  const reset = () => { props.onFresh(); setState(rules.createCheckers()); setPicked(null); };
+  const reset = () => { props.onFresh(); setState({ ...rules.createCheckers(), turn: props.starts() }); setPicked(null); };
   props.again.current = reset;
   const left = (side: rules.Side) => state.board.filter((piece) => piece?.side === side).length;
   const press = (index: number) => {
@@ -60,7 +64,7 @@ export function Checkers(props: TableGameProps) {
     const step = steps.find((entry) => entry.from === from && entry.to === index);
     if (step) go(step); else if (state.chain === null) setPicked(state.board[index]?.side === "user" && index !== picked ? index : null);
   };
-  return <><Heading title="Checkers" onReset={reset}>You’re gold and move up. If you can jump, you must.</Heading>{props.levelPicker}
+  return <><Heading title="Checkers" onReset={reset}>You’re {props.mine} and move up. If you can jump, you must.</Heading>{props.levelPicker}
     <BoardGrid columns={8} start={40} label="Checkers board. Use the arrow keys to move between squares." className={`maya-board maya-chess-board ${waiting ? "is-thinking" : ""}`}>{state.board.map((piece, index) => { const movable = state.turn === "user" && !outcome && steps.some((step) => step.from === index); return <button key={index} aria-label={`${place(index)}, ${piece ? `${piece.side === "user" ? "your" : `${name}’s`} ${piece.king ? "king" : "piece"}` : "empty"}${targets.has(index) ? ", can move here" : movable ? ", can move" : ""}`} aria-pressed={from === index} aria-disabled={waiting || Boolean(outcome)} onClick={() => press(index)} className={`${rules.isDarkSquare(index) ? "dark" : "light"} ${from === index ? "selected" : ""} ${targets.has(index) ? "target" : ""}`}>{piece && <i className={`maya-checker ${piece.side}-disc ${movable ? "movable" : ""}`}>{piece.king && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 8 4 4 4-7 4 7 4-4-2 10H6Z"/></svg>}</i>}</button>; })}</BoardGrid>
     <Score you={left("user")} maya={left("maya")} name={name}/>
     <Note thinking={waiting}>{outcome ? outcome === "draw" ? "A draw. Nobody has taken anything for a long time." : outcome === "user" ? "You won." : "I won." : waiting ? "My move…" : state.chain !== null ? "You can jump again with the same piece." : steps[0]?.taken !== null ? "You have a jump to make." : "Your move."}</Note></>;
@@ -68,7 +72,7 @@ export function Checkers(props: TableGameProps) {
 
 export function Reversi(props: TableGameProps) {
   const name = useMayaName();
-  const [state, setState] = useKept(props.kept, "reversi", rules.createReversi);
+  const [state, setState] = useKept(props.kept, "reversi", () => ({ ...rules.createReversi(), turn: props.starts() }));
   const [last, setLast] = useKept<number | null>(props.kept, "reversiLast", () => null);
   const outcome = rules.reversiOutcome(state);
   const moves = new Set(rules.reversiMoves(state));
@@ -76,9 +80,9 @@ export function Reversi(props: TableGameProps) {
   const count = (side: rules.Side) => rules.reversiCount(state.board, side);
   const go = (index: number) => { const next = rules.playReversi(state, index); if (next === state) return; setState(next); setLast(index); settle(rules.reversiOutcome(next), props, `You hold ${rules.reversiCount(next.board, "user")} squares to ${rules.reversiCount(next.board, "maya")}.`, `I hold ${rules.reversiCount(next.board, "maya")} squares to ${rules.reversiCount(next.board, "user")}.`); };
   useMayaTurn(waiting, state, props.pause(900), () => { const move = rules.mayaReversiMove(state, props.level); if (move !== undefined) go(move); });
-  const reset = () => { props.onFresh(); setState(rules.createReversi()); setLast(null); };
+  const reset = () => { props.onFresh(); setState({ ...rules.createReversi(), turn: props.starts() }); setLast(null); };
   props.again.current = reset;
-  return <><Heading title="Reversi" onReset={reset}>You’re gold. Trap {name}’s discs between yours to flip them.</Heading>{props.levelPicker}
+  return <><Heading title="Reversi" onReset={reset}>You’re {props.mine}. Trap {name}’s discs between yours to flip them.</Heading>{props.levelPicker}
     <BoardGrid columns={8} start={19} label="Reversi board. Use the arrow keys to move between squares." className={`maya-board maya-reversi-board ${waiting ? "is-thinking" : ""}`}>{state.board.map((cell, index) => { const open = state.turn === "user" && moves.has(index); return <button key={index} aria-label={`${place(index)}, ${cell ? cell === "user" ? "your disc" : `${name}’s disc` : open ? "can play here" : "empty"}`} aria-disabled={!open} className={`${open ? "open" : ""} ${last === index ? "last" : ""}`} onClick={() => { if (open) go(index); }}>{cell && <i key={cell} className={`${cell}-disc`}/>}</button>; })}</BoardGrid>
     <Score you={count("user")} maya={count("maya")} name={name}/>
     <Note thinking={waiting}>{outcome ? outcome === "draw" ? "A draw, square for square." : `${outcome === "user" ? "You" : "I"} won, ${Math.max(count("user"), count("maya"))} to ${Math.min(count("user"), count("maya"))}.` : waiting ? state.passed === "user" ? "You have nowhere to play, so I go again." : "My move…" : state.passed === "maya" ? "I have nowhere to play. Go again." : "Your move."}</Note></>;
@@ -86,13 +90,13 @@ export function Reversi(props: TableGameProps) {
 
 export function DotsAndBoxes(props: TableGameProps) {
   const name = useMayaName();
-  const [state, setState] = useKept(props.kept, "dots", rules.createDots);
+  const [state, setState] = useKept(props.kept, "dots", () => ({ ...rules.createDots(), turn: props.starts() }));
   const [last, setLast] = useKept<number | null>(props.kept, "dotsLast", () => null);
   const outcome = rules.dotsOutcome(state);
   const waiting = !outcome && state.turn === "maya";
   const go = (line: number) => { const next = rules.playDots(state, line); if (next === state) return; setState(next); setLast(line); settle(rules.dotsOutcome(next), props, `You closed ${rules.dotsCount(next, "user")} of the 16 boxes.`, `I closed ${rules.dotsCount(next, "maya")} of the 16 boxes.`); };
   useMayaTurn(waiting, state, props.pause(650), () => { const line = rules.mayaDotsLine(state, props.level); if (line !== undefined) go(line); });
-  const reset = () => { props.onFresh(); setState(rules.createDots()); setLast(null); };
+  const reset = () => { props.onFresh(); setState({ ...rules.createDots(), turn: props.starts() }); setLast(null); };
   props.again.current = reset;
   const lines = state.lines.map((owner, line) => { const across = line < 20; const [row, col] = across ? [Math.floor(line / 4), line % 4] : [Math.floor((line - 20) / 5), (line - 20) % 5]; return { line, owner, across, row, col }; });
   return <><Heading title="Dots and boxes" onReset={reset}>Draw a line. Close a box to keep it and go again.</Heading>{props.levelPicker}
@@ -121,13 +125,13 @@ const CARD_ART: ReactNode[] = [
 
 export function Memory(props: TableGameProps) {
   const name = useMayaName();
-  const [state, setState] = useKept(props.kept, "memory", rules.createPairs);
+  const [state, setState] = useKept(props.kept, "memory", () => ({ ...rules.createPairs(), turn: props.starts() }));
   const outcome = rules.pairsOutcome(state);
   const waiting = !outcome && state.turn === "maya";
   const flip = (card: number) => { const next = rules.turnCard(state, card, props.level); if (next === state) return; setState(next); settle(rules.pairsOutcome(next), props, `You found ${rules.pairsCount(next, "user")} of the ten pairs.`, `I found ${rules.pairsCount(next, "maya")} of the ten pairs.`); };
   const both = state.up.length === 2;
   useMayaTurn(both || waiting, state, both ? 1100 : props.pause(800), () => { if (both) setState(rules.hidePair(state)); else { const card = rules.mayaCard(state); if (card !== undefined) flip(card); } });
-  const reset = () => { props.onFresh(); setState(rules.createPairs()); };
+  const reset = () => { props.onFresh(); setState({ ...rules.createPairs(), turn: props.starts() }); };
   props.again.current = reset;
   return <><Heading title="Memory" onReset={reset}>Turn two cards. A pair is yours and you go again.</Heading>{props.levelPicker}
     <BoardGrid columns={5} label="Memory cards. Use the arrow keys to move between cards." className={`maya-board maya-memory-board ${waiting ? "is-thinking" : ""}`}>{state.cards.map((art, index) => { const owner = state.owner[index]; const shown = owner || state.up.includes(index); return <button key={index} className={`${shown ? "up" : ""} ${owner ? `${owner}-card` : ""}`} aria-disabled={waiting || both || Boolean(shown)} aria-label={`Card ${index + 1}, ${shown ? CARD_NAMES[art] : "face down"}${owner ? owner === "user" ? ", yours" : `, ${name}’s` : ""}`} onClick={() => { if (!waiting && !both) flip(index); }}>{shown && <svg viewBox="0 0 40 40" aria-hidden="true">{CARD_ART[art]}</svg>}</button>; })}</BoardGrid>

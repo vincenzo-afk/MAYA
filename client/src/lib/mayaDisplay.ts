@@ -37,7 +37,7 @@ export function accentShades(hex: string) {
 
 export function applyLook(look: Look) {
   const root = document.documentElement;
-  Object.assign(root.dataset, { textSize: look.textSize, density: look.density, bubbles: look.bubbles, background: look.background, motion: look.motion, font: look.font, width: look.width, photo: look.photo, avatar: look.avatar, board: look.board });
+  Object.assign(root.dataset, { textSize: look.textSize, density: look.density, bubbles: look.bubbles, background: look.background, motion: look.motion, font: look.font, width: look.width, photo: look.photo, avatar: look.avatar, board: look.board, pieces: look.pieces, dark: look.dark, lines: look.lines, arrive: look.arrive, menuSide: look.menuSide });
   for (const [mark, hex] of [["userBubble", look.userBubble], ["mayaBubble", look.mayaBubble]] as const) {
     if (!hex) { delete root.dataset[mark]; continue; }
     root.dataset[mark] = "";
@@ -56,13 +56,15 @@ export function applyLook(look: Look) {
 
 /** Ready-made looks. They leave the wallpaper, text size and appearance alone. */
 export type LookPreset = { label: string; look: Partial<Look> };
-const preset = (label: string, changes: Partial<Look>): LookPreset => ({ label, look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, avatar: "round", board: "rose", density: "cosy", bubbles: "round", background: "plain", ...changes } });
+const preset = (label: string, changes: Partial<Look>): LookPreset => ({ label, look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, avatar: "round", board: "rose", pieces: "gold", dark: "soft", density: "cosy", bubbles: "round", background: "plain", ...changes } });
 export const LOOK_PRESETS = [
   preset("Original", {}),
   preset("Café", { accent: "#8a5a44", font: "serif", bubbles: "soft", background: "tint", board: "wood" }),
   preset("Velvet", { accent: "#6d2e5b", bubbles: "soft", background: "tint", avatar: "soft" }),
   preset("Paper", { accent: "#4a4043", font: "serif", bubbles: "square", avatar: "square", board: "stone" }),
   preset("Typewriter", { accent: "#8c2f39", font: "mono", bubbles: "square", background: "dots", avatar: "square", density: "compact", board: "wood" }),
+  preset("Marble", { accent: "#5c5255", bubbles: "soft", background: "tint", avatar: "soft", board: "stone", pieces: "ivory" }),
+  preset("Midnight", { accent: "#c98a2b", dark: "black", bubbles: "soft", board: "wood", pieces: "coral" }),
   preset("Peach", { accent: "#b4503c", userBubble: "#ffd2bd", bubbles: "round", background: "dots" }),
 ];
 export const matchesLook = (look: Look, changes: Partial<Look>) => Object.entries(changes).every(([key, value]) => look[key as keyof Look] === value);

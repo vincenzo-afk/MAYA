@@ -5,6 +5,9 @@ export type Frequency = (typeof FREQUENCIES)[number];
 export const MENU_ITEMS = ["memories", "knowledge", "mood", "checkIn", "connection", "games"] as const;
 export type MenuItem = (typeof MENU_ITEMS)[number];
 
+export type ReplyTone = "chime" | "drop" | "knock";
+export type Volume = "quiet" | "normal" | "loud";
+
 export type MayaSettings = {
   companion: {
     name: string;
@@ -17,6 +20,11 @@ export type MayaSettings = {
     callMe: string;
     aboutMe: string;
     style: string;
+    /** How polite the wording is. */
+    formality: "casual" | "normal" | "polite";
+    /** Which Hindi word for "you" to use. */
+    hindiYou: "auto" | "tu" | "tum" | "aap";
+    interests: string;
     length: "short" | "balanced" | "detailed";
     language: "auto" | "english" | "hinglish" | "hindi";
     emoji: "none" | "some" | "lots";
@@ -33,6 +41,13 @@ export type MayaSettings = {
     photo: "faint" | "normal" | "clear";
     avatar: "round" | "soft" | "square";
     board: "rose" | "wood" | "stone";
+    /** The discs in board games: the user's and Maya's. */
+    pieces: "gold" | "coral" | "ivory";
+    dark: "soft" | "black";
+    lines: "tight" | "normal" | "airy";
+    /** How a new message appears. */
+    arrive: "rise" | "pop" | "still";
+    menuSide: "left" | "right";
     width: "normal" | "wide";
     textSize: "small" | "normal" | "large" | "largest";
     density: "cosy" | "compact";
@@ -40,27 +55,27 @@ export type MayaSettings = {
     background: "plain" | "tint" | "dots";
     motion: "auto" | "less";
   };
-  chat: { enterSends: boolean; showTimes: boolean; clock: "auto" | "12" | "24"; showListen: boolean; sound: boolean; starters: string[]; greeting: string; quickReplies: string[]; reactions: string[]; hiddenMenu: MenuItem[]; showPreview: boolean; hideAway: boolean; recall: "short" | "normal" | "long" };
+  chat: { enterSends: boolean; showTimes: boolean; clock: "auto" | "12" | "24"; showListen: boolean; sound: boolean; tone: ReplyTone; volume: Volume; replies: "live" | "whole"; starters: string[]; greeting: string; quickReplies: string[]; reactions: string[]; hiddenMenu: MenuItem[]; showPreview: boolean; hideAway: boolean; recall: "short" | "normal" | "long" };
   voice: { uri: string | null; speed: number; pitch: number; readAloud: boolean; handsFree: boolean; listenIn: "en-IN" | "hi-IN" | "en-US" | "en-GB" };
-  games: { level: "relaxed" | "even" | "sharp"; pace: "quick" | "normal" | "slow"; celebrate: boolean };
+  games: { level: "relaxed" | "even" | "sharp"; pace: "quick" | "normal" | "slow"; celebrate: boolean; sound: boolean; first: "you" | "maya" | "turns"; showMoves: boolean; hidden: string[] };
   learn: boolean;
   /** Saved personalities. The name tells them apart. */
   characters: Character[];
 };
 
 /** What belongs to a personality. The rest of "companion" is about the user and stays when the personality changes. */
-export const CHARACTER_FIELDS = ["name", "pronouns", "role", "humour", "honesty", "questions", "style", "length", "language", "emoji", "pictures", "reactions"] as const;
+export const CHARACTER_FIELDS = ["name", "pronouns", "role", "humour", "honesty", "questions", "formality", "style", "length", "language", "emoji", "pictures", "reactions"] as const;
 export type Character = Pick<MayaSettings["companion"], (typeof CHARACTER_FIELDS)[number]>;
 export const MAX_CHARACTERS = 8;
 export const toCharacter = (companion: MayaSettings["companion"]) => Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, companion[field]])) as Character;
 export const isCharacterInUse = (character: Character, companion: MayaSettings["companion"]) => CHARACTER_FIELDS.every((field) => character[field] === companion[field]);
 
 export const DEFAULT_SETTINGS: MayaSettings = {
-  companion: { name: "Maya", pronouns: "she", role: "friend", humour: "normal", honesty: "normal", questions: "normal", avoid: "", callMe: "", aboutMe: "", style: "", length: "balanced", language: "auto", emoji: "some", pictures: "sometimes", reactions: "sometimes" },
-  look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, wallpaper: null, photo: "normal", avatar: "round", board: "rose", width: "normal", textSize: "normal", density: "cosy", bubbles: "round", background: "plain", motion: "auto" },
-  chat: { enterSends: true, showTimes: true, clock: "auto", showListen: true, sound: false, starters: [], greeting: "", quickReplies: [], reactions: [], hiddenMenu: [], showPreview: true, hideAway: false, recall: "normal" },
+  companion: { name: "Maya", pronouns: "she", role: "friend", humour: "normal", honesty: "normal", questions: "normal", avoid: "", callMe: "", aboutMe: "", style: "", formality: "normal", hindiYou: "auto", interests: "", length: "balanced", language: "auto", emoji: "some", pictures: "sometimes", reactions: "sometimes" },
+  look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, wallpaper: null, photo: "normal", avatar: "round", board: "rose", pieces: "gold", dark: "soft", lines: "normal", arrive: "rise", menuSide: "left", width: "normal", textSize: "normal", density: "cosy", bubbles: "round", background: "plain", motion: "auto" },
+  chat: { enterSends: true, showTimes: true, clock: "auto", showListen: true, sound: false, tone: "chime", volume: "normal", replies: "live", starters: [], greeting: "", quickReplies: [], reactions: [], hiddenMenu: [], showPreview: true, hideAway: false, recall: "normal" },
   voice: { uri: null, speed: 1, pitch: 1, readAloud: false, handsFree: false, listenIn: "en-IN" },
-  games: { level: "even", pace: "normal", celebrate: true },
+  games: { level: "even", pace: "normal", celebrate: true, sound: false, first: "you", showMoves: true, hidden: [] },
   learn: true,
   characters: [],
 };

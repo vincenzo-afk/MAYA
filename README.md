@@ -44,7 +44,7 @@ The experience is user-scoped. Messages, memories, mood entries, daily check-ins
 | Continuity      | Durable memory candidates for personal facts, relationship context, recurring mood, and meaningful topics.                                |
 | Voice           | Voice-note recording and server-side transcription, browser speech synthesis, and browser speech-recognition call mode where supported.   |
 | Expression      | Emoji reactions, animated GIFs, and stickers from both sides: Maya sends them when they fit the moment, and always when asked.             |
-| Activities      | 21 in all. Against Maya: chess, checkers, Ludo, Snakes & Ladders, Connect Four, Reversi, Battleship, dots and boxes, memory, XO, and rock paper scissors. Alone: Sudoku, 2048, Minesweeper, guess the word, riddles, math, weekdays, and tongue twisters. Together: Would You Rather and co-watching. |
+| Activities      | 29 in all. Against Maya: chess, checkers, Ludo, Snakes & Ladders, Connect Four, five in a row, Reversi, Mancala, crazy eights, Battleship, dots and boxes, memory, Pig, XO, and rock paper scissors. Alone: Sudoku, 2048, Minesweeper, Snake, sliding tiles, lights out, repeat the pattern, guess the word, riddles, math, weekdays, and tongue twisters. Together: Would You Rather and co-watching. |
 | Co-watching     | YouTube videos and video files from the device. Maya follows with still frames, short sound clips, and chat about the current moment. |
 | Personalisation | Name, picture, personality, language, colours, text size, layout, voice, and game level, all changeable in Settings.                          |
 | Your own AI     | Any OpenAI-compatible model, from a hosted service or running on the user's computer, instead of the built-in one.                          |
@@ -209,10 +209,10 @@ The Settings button (**More options** on a phone) has seven sections:
 
 | Section         | What it changes                                                                                                             |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Look            | Light, dark, or dark at night by the clock, ready-made looks, theme and message colours, font, text size, message and picture shape, background or your own photo and its strength, width, spacing, and movement. |
-| Personality     | Up to eight saved personalities to switch between, name, pronouns, picture, role, humour, honesty, questions, topics to avoid, what she knows about you, reply length, language, and emojis. |
-| Chat and voice  | Voice, speaker, speed, pitch, call language, hands-free calls, reading aloud, the Enter key, times and clock, reply sound, hiding the chat when you look away, quick replies, your own reactions, greeting, chat starters, and the side menu. |
-| Games           | How well and how fast she plays, board colours, and celebrations.                                                           |
+| Look            | Light, dark, or dark at night by the clock, ready-made looks, theme and message colours, font, text size, message and picture shape, background or your own photo and its strength, width, spacing, line spacing, grey or black dark mode, side menu on the left or right, and movement. |
+| Personality     | Up to eight saved personalities to switch between, name, pronouns, picture, role, humour, honesty, manners, questions, topics you like and topics to avoid, what she knows about you, reply length, language, the Hindi word for “you”, and emojis. |
+| Chat and voice  | Voice, speaker, speed, pitch, call language, hands-free calls, reading aloud, the Enter key, times and clock, reply sound and volume, replies word by word or all at once, hiding the chat when you look away, quick replies, your own reactions, greeting, chat starters, and the side menu. |
+| Games           | How well and how fast she plays, who starts, board and disc colours, move hints, end sound, celebrations, and which games are listed. |
 | AI model        | Which AI writes the replies.                                                                                               |
 | Memory and data | Learning, how much of the recent chat she reads again, the knowledge map, memories, a download of your data, saving, loading or resetting settings, clearing the chat, and forgetting everything. |
 | Account         | Signing out, plus the journal and check-in on phones.                                                                      |
@@ -347,6 +347,7 @@ MAYA/
 │       │   └── ui/                   # Shared UI primitives
 │       ├── lib/mayaGameEngine.ts     # Maya's moves in chess, Ludo, Connect Four and XO
 │       ├── lib/mayaTableGames.ts     # Rules and Maya's moves for the table games
+│       ├── lib/mayaMoreGames.ts      # The same for five in a row, Mancala, cards, Snake and more
 │       ├── pages/Home.tsx            # Home route
 │       ├── main.tsx                  # React Query and tRPC bootstrap
 │       └── index.css                 # Global visual system
@@ -389,7 +390,7 @@ MAYA/
 - ✅ Server-side voice-note transcription and private media storage.
 - ✅ Browser voice-call mode and ten playback-style presets.
 - ✅ Emoji reactions, GIFs, and stickers, sent by you or by Maya.
-- ✅ 21 games and activities. Checkers, Reversi, Battleship, dots and boxes, memory, rock paper scissors, Minesweeper, and guess the word keep their place until the games window closes and are not stored in the database.
+- ✅ 29 games and activities. The table games (checkers, Reversi, Mancala, crazy eights, Snake, and the others added with them) keep their place until the games window closes and are not stored in the database.
 - ✅ Co-watching for YouTube and local video files, with Maya seeing and hearing the video.
 - ✅ Settings for look, personality, voice, chat, games, and data.
 - ✅ User-connected AI models, hosted or local.

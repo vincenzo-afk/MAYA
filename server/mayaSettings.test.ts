@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
+import { GAME_GROUPS, visibleGames } from "../client/src/lib/mayaGameList";
 import { accentShades, contrast, LOOK_PRESETS, matchesLook, textOn } from "../client/src/lib/mayaDisplay";
 import { connectFourDrop, connectFourResult, createConnectFourBoard, createLudoState } from "../client/src/lib/mayaExpandedGameUtils";
 import { mayaChessMove, mayaConnectFourMove, mayaDice, mayaLudoToken, mayaTicTacToeMove } from "../client/src/lib/mayaGameEngine";
@@ -60,6 +61,27 @@ describe("saved settings", () => {
     expect(isCharacterInUse(tara, saved.companion)).toBe(false);
     expect(settingsPatch.safeParse({ characters: [tara, tara] }).success).toBe(false);
     expect(settingsPatch.safeParse({ characters: [{ ...tara, name: "<b>" }] }).success).toBe(false);
+  });
+
+  it("keeps personalities that were saved before the manners choice existed", () => {
+    const { formality: _, ...older } = toCharacter({ ...DEFAULT_SETTINGS.companion, name: "Tara" });
+    expect(readSettings({ characters: [older] }).characters).toEqual([{ ...older, formality: "normal" }]);
+    // A change to one field must not bring defaults for the others along.
+    expect(settingsPatch.parse({ companion: { callMe: "Ash" } })).toEqual({ companion: { callMe: "Ash" } });
+  });
+
+  it("passes on manners, the Hindi word for you and favourite topics", () => {
+    const wishes = describePreferences(mergeSettings(DEFAULT_SETTINGS, { companion: { formality: "polite", hindiYou: "aap", interests: "cricket" } }));
+    for (const part of ["Be polite", "“aap”", "“cricket”"]) expect(wishes).toContain(part);
+  });
+
+  it("hides games from the list, but never all of them", () => {
+    const all = GAME_GROUPS.flatMap(([, games]) => games.map(([key]) => key));
+    expect(new Set(all).size).toBe(all.length);
+    expect(settingsPatch.safeParse({ games: { hidden: all } }).success).toBe(true);
+    expect(settingsPatch.safeParse({ games: { hidden: ["<b>"] } }).success).toBe(false);
+    expect(visibleGames(["wouldYouRather", "youtube", "chess"]).map(([title, games]) => [title, games.length])).toEqual([["Against each other", 14], ["On your own", 12]]);
+    expect(visibleGames(all)).toBe(GAME_GROUPS);
   });
 
   it("picks emojis and lines out of whatever was typed", () => {

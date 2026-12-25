@@ -5,11 +5,12 @@ import { MayaDialog } from "@/components/MayaDialog";
 import { setAppearance, useAppearance, type Appearance } from "@/lib/mayaAppearance";
 import { MAYA_VOICE_STYLES } from "@/lib/mayaChatUtils";
 import { LOOK_PRESETS, matchesLook, type LookPreset } from "@/lib/mayaDisplay";
+import { GAME_GROUPS, visibleGames } from "@/lib/mayaGameList";
 import { trpc } from "@/lib/trpc";
 import { MAYA_REACTIONS } from "@shared/mayaMedia";
 import { DEFAULT_STARTERS, isCharacterInUse, MAX_CHARACTERS, parseLines, parseReactions, toCharacter, type AiConnection, type Character, type MayaSettings as Settings, type MenuItem, type SettingsPatch } from "@shared/mayaSettings";
 import { AiSettings } from "./AiSettings";
-import { playReplySound } from "@/lib/mayaSound";
+import { playReplySound, playWinSound } from "@/lib/mayaSound";
 import { Choice, DangerButton, Section, Slider, TextField, Toggle } from "./controls";
 
 export type ThemeName = "violet" | "rose" | "ocean" | "sunset";
@@ -126,12 +127,14 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
     <div className="maya-settings-body" key={tab}>
       {tab === "look" && <>
         <Choice title="Appearance" value={appearance} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"], ["time", "By time"]] as const satisfies ReadonlyArray<readonly [Appearance, string]>} onChange={setAppearance} hint={appearance === "time" ? "Dark from 7 in the evening until 7 in the morning." : undefined}/>
+        <Choice title="Dark mode" value={look.dark} options={[["soft", "Soft grey"], ["black", "Black"]]} hint="Black saves battery on many phones." onChange={(dark) => onChange({ look: { dark } })}/>
         <Section title="Ready-made looks"><div className="maya-chips" role="group" aria-label="Ready-made looks">{LOOK_PRESETS.map((entry) => { const selected = isPreset(entry); return <button key={entry.label} aria-pressed={selected} onClick={() => { if (!selected) choosePreset(entry); }}><i style={{ background: entry.look.accent ?? "#b4235a" }}/>{entry.label}</button>; })}</div></Section>
         <Section title="Colour"><div className="maya-theme-swatches">{THEMES.map((entry) => { const selected = !look.accent && theme === entry.theme; return <button key={entry.theme} className={`theme-${entry.theme} ${selected ? "selected" : ""}`} onClick={() => { if (look.accent) onChange({ look: { accent: null } }); onTheme(entry.theme); }} aria-label={`${entry.label} theme`} aria-pressed={selected}><i/>{entry.label}</button>; })}{MORE_COLOURS.map(([hex, label]) => <button key={hex} className={look.accent === hex ? "selected" : ""} onClick={() => onChange({ look: { accent: hex } })} aria-label={`${label} theme`} aria-pressed={look.accent === hex}><i style={{ background: hex }}/>{label}</button>)}<OwnColour value={look.accent} selected={Boolean(look.accent) && !MORE_COLOURS.some(([hex]) => hex === look.accent)} onSave={(accent) => onChange({ look: { accent } })}/></div></Section>
         <BubbleColour title="Your messages" usual="var(--fill)" value={look.userBubble} onSave={(userBubble) => onChange({ look: { userBubble } })}/>
         <BubbleColour title={`${companion.name}’s messages`} usual="var(--hover)" value={look.mayaBubble} onSave={(mayaBubble) => onChange({ look: { mayaBubble } })}/>
         <Section title="Font"><div className="maya-chips" role="group" aria-label="Font">{FONTS.map(([value, label]) => <button key={value} data-font-sample={value} aria-pressed={look.font === value} onClick={() => onChange({ look: { font: value } })}>{label}</button>)}</div></Section>
         <Choice title="Text size" value={look.textSize} options={[["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["largest", "Largest"]]} onChange={(textSize) => onChange({ look: { textSize } })}/>
+        <Choice title="Line spacing" value={look.lines} options={[["tight", "Tight"], ["normal", "Normal"], ["airy", "Airy"]]} onChange={(lines) => onChange({ look: { lines } })}/>
         <Choice title="Message shape" value={look.bubbles} options={[["round", "Round"], ["soft", "Soft"], ["square", "Square"]]} onChange={(bubbles) => onChange({ look: { bubbles } })}/>
         <Choice title="Chat background" value={look.background} options={[["plain", "Plain"], ["tint", "Tinted"], ["dots", "Dots"]]} onChange={(background) => onChange({ look: { background } })}/>
         <Section title="Chat wallpaper"><div className="maya-field-row"><button className="maya-text-button" disabled={wallpaper.isPending} onClick={() => wallpaperRef.current?.click()}><ImagePlus size={16}/>{wallpaper.isPending ? "Saving…" : look.wallpaper ? "Choose another photo" : "Choose a photo"}</button>{look.wallpaper && <button className="maya-text-button" disabled={wallpaper.isPending} onClick={() => wallpaper.mutate({ image: null }, { onSuccess: onReplace, onError: fail })}>Remove it</button>}</div><input ref={wallpaperRef} type="file" accept="image/*" hidden aria-label="Chat wallpaper" onChange={(event) => { void chooseWallpaper(event.target.files?.[0]); event.target.value = ""; }}/></Section>
@@ -139,6 +142,8 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <Choice title="Picture shape" value={look.avatar} options={[["round", "Round"], ["soft", "Soft"], ["square", "Square"]]} onChange={(avatar) => onChange({ look: { avatar } })}/>
         <Choice title="Chat width" value={look.width} options={[["normal", "Normal"], ["wide", "Wide"]]} onChange={(width) => onChange({ look: { width } })}/>
         <Choice title="Spacing" value={look.density} options={[["cosy", "Cosy"], ["compact", "Compact"]]} onChange={(density) => onChange({ look: { density } })}/>
+        <div className="maya-wide-only"><Choice title="Side menu position" value={look.menuSide} options={[["left", "Left"], ["right", "Right"]]} onChange={(menuSide) => onChange({ look: { menuSide } })}/></div>
+        {look.motion !== "less" && <Choice title="New messages" value={look.arrive} options={[["rise", "Slide up"], ["pop", "Pop"], ["still", "Just appear"]]} onChange={(arrive) => onChange({ look: { arrive } })}/>}
         <Toggle label="Less movement" hint="Turns off animations." on={look.motion === "less"} onChange={(on) => onChange({ look: { motion: on ? "less" : "auto" } })}/>
       </>}
 
@@ -153,14 +158,17 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <TextField title={`What should ${companion.name} call you?`} value={companion.callMe} max={24} placeholder="A name or nickname" onSave={(callMe) => onChange({ companion: { callMe } })}/>
         <TextField long title="About you" value={companion.aboutMe} max={800} placeholder="I’m a night owl, I study design, and I overthink everything." onSave={(aboutMe) => onChange({ companion: { aboutMe } })}/>
         <TextField long title={`How ${companion.name} should be`} value={companion.style} max={800} placeholder="Tease me a little, and tell me honestly when I’m being silly." onSave={(style) => onChange({ companion: { style } })}/>
+        <TextField long title="What you like to talk about" value={companion.interests} max={300} placeholder="Cricket, old Hindi songs, street food" onSave={(interests) => onChange({ companion: { interests } })}/>
         <TextField long title={`What ${companion.name} should not bring up`} value={companion.avoid} max={300} placeholder="My ex, exam results" onSave={(avoid) => onChange({ companion: { avoid } })}/>
         <Section title={`${companion.name} is my…`}><div className="maya-chips" role="group" aria-label="Role">{ROLES.map(([value, label]) => <button key={value} aria-pressed={companion.role === value} onClick={() => onChange({ companion: { role: value } })}>{label}</button>)}</div></Section>
         <Choice title="Humour" value={companion.humour} options={[["low", "Serious"], ["normal", "Balanced"], ["high", "Playful"]]} onChange={(humour) => onChange({ companion: { humour } })}/>
         <Choice title="Honesty" value={companion.honesty} options={[["gentle", "Gentle"], ["normal", "Balanced"], ["blunt", "Blunt"]]} onChange={(honesty) => onChange({ companion: { honesty } })}/>
+        <Choice title="Manners" value={companion.formality} options={[["casual", "Casual"], ["normal", "Balanced"], ["polite", "Polite"]]} onChange={(formality) => onChange({ companion: { formality } })}/>
         <Choice title="Questions" value={companion.questions} options={[["few", "Few"], ["normal", "Some"], ["many", "Many"]]} onChange={(questions) => onChange({ companion: { questions } })}/>
         <Section title="Tone"><button className="maya-setting-row" onClick={onConnection}><MessageCircleHeart size={17}/><span>Conversation tone and little wins</span><ChevronRight size={16}/></button></Section>
         <Choice title="Reply length" value={companion.length} options={[["short", "Short"], ["balanced", "Balanced"], ["detailed", "Detailed"]]} onChange={(length) => onChange({ companion: { length } })}/>
         <Choice title="Language" value={companion.language} options={[["auto", "Match me"], ["english", "English"], ["hinglish", "Hinglish"], ["hindi", "हिन्दी"]]} onChange={(language) => onChange({ companion: { language } })}/>
+        {companion.language !== "english" && <Choice title={`In Hindi, ${companion.name} calls you`} value={companion.hindiYou} options={[["auto", "Match me"], ["tu", "Tu"], ["tum", "Tum"], ["aap", "Aap"]]} onChange={(hindiYou) => onChange({ companion: { hindiYou } })}/>}
         <Choice title="Emojis in replies" value={companion.emoji} options={[["none", "None"], ["some", "Some"], ["lots", "Lots"]]} onChange={(emoji) => onChange({ companion: { emoji } })}/>
         <Choice title="Reactions to your messages" value={companion.reactions} options={FREQUENCY} onChange={(reactions) => onChange({ companion: { reactions } })}/>
         <Choice title="GIFs and stickers" value={companion.pictures} options={FREQUENCY} onChange={(pictures) => onChange({ companion: { pictures } })}/>
@@ -179,7 +187,10 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <Toggle label="Show message times" on={chat.showTimes} onChange={(showTimes) => onChange({ chat: { showTimes } })}/>
         {chat.showTimes && <Choice title="Clock" value={chat.clock} options={[["auto", "Automatic"], ["12", "12-hour"], ["24", "24-hour"]]} onChange={(clock) => onChange({ chat: { clock } })}/>}
         <Toggle label="Show Listen under replies" on={chat.showListen} onChange={(showListen) => onChange({ chat: { showListen } })}/>
-        <Toggle label="Sound when a reply arrives" on={chat.sound} onChange={(sound) => { if (sound) playReplySound(); onChange({ chat: { sound } }); }}/>
+        <Toggle label="Sound when a reply arrives" on={chat.sound} onChange={(sound) => { if (sound) playReplySound(chat.tone, chat.volume); onChange({ chat: { sound } }); }}/>
+        {chat.sound && <Choice title="Reply sound" value={chat.tone} options={[["chime", "Chime"], ["drop", "Drop"], ["knock", "Knock"]]} onChange={(tone) => { playReplySound(tone, chat.volume); onChange({ chat: { tone } }); }}/>}
+        {(chat.sound || games.sound) && <Choice title="Volume of sounds" value={chat.volume} options={[["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]} onChange={(volume) => { playReplySound(chat.tone, volume); onChange({ chat: { volume } }); }}/>}
+        <Choice title="Replies appear" value={chat.replies} options={[["live", "Word by word"], ["whole", "All at once"]]} onChange={(replies) => onChange({ chat: { replies } })}/>
         <Toggle label="Hide the chat when I look away" hint="Blurs it while you use another window or tab." on={chat.hideAway} onChange={(hideAway) => onChange({ chat: { hideAway } })}/>
         <TextField long title="Quick replies" hint="Buttons above the message box. One per line, up to six." value={chat.quickReplies.join("\n")} max={500} placeholder={"Good morning!\nHow was your day?"} onSave={(text) => onChange({ chat: { quickReplies: parseLines(text, 80, 6) } })}/>
         <TextField title="Your reactions" hint="Up to ten emojis to react with. Leave it empty for the usual ones." value={chat.reactions.join(" ")} max={120} placeholder={MAYA_REACTIONS.join(" ")} onSave={(text) => { const reactions = parseReactions(text); if (text && !reactions.length) toast.error("Use emojis only."); else onChange({ chat: { reactions } }); }}/>
@@ -192,8 +203,13 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
       {tab === "games" && <>
         <Choice title={`How well ${companion.name} plays games`} value={games.level} options={[["relaxed", "Relaxed"], ["even", "Even"], ["sharp", "Sharp"]]} onChange={(level) => onChange({ games: { level } })}/>
         <Choice title={`How fast ${companion.name} plays`} value={games.pace} options={[["quick", "Quick"], ["normal", "Normal"], ["slow", "Slow"]]} onChange={(pace) => onChange({ games: { pace } })}/>
-        <Choice title="Board colours" hint="For chess, checkers, Reversi and Connect Four." value={look.board} options={[["rose", "Rose"], ["wood", "Wood"], ["stone", "Stone"]]} onChange={(board) => onChange({ look: { board } })}/>
+        <Choice title="Board colours" hint="For chess, checkers, Reversi, connect four, five in a row and Mancala." value={look.board} options={[["rose", "Rose"], ["wood", "Wood"], ["stone", "Stone"]]} onChange={(board) => onChange({ look: { board } })}/>
+        <Choice title="Disc colours" hint={`Your discs, then ${companion.name}’s.`} value={look.pieces} options={[["gold", "Gold and plum"], ["coral", "Coral and charcoal"], ["ivory", "Ivory and black"]]} onChange={(pieces) => onChange({ look: { pieces } })}/>
+        <Choice title="Who starts" hint="From the next game on. In chess, Ludo, snakes and ladders, connect four, XO and Battleship you always start." value={games.first} options={[["you", "Me"], ["maya", companion.name], ["turns", "Take turns"]]} onChange={(first) => onChange({ games: { first } })}/>
+        <Toggle label="Show where I can move" on={games.showMoves} onChange={(showMoves) => onChange({ games: { showMoves } })}/>
+        <Toggle label="Sound when a game ends" on={games.sound} onChange={(sound) => { if (sound) playWinSound(true, chat.volume); onChange({ games: { sound } }); }}/>
         <Toggle label="Celebrate when someone wins" on={games.celebrate} onChange={(celebrate) => onChange({ games: { celebrate } })}/>
+        <Section title="Games in the list" hint="Tap to hide or show. At least one stays.">{GAME_GROUPS.map(([title, list]) => <div key={title} className="maya-chips" role="group" aria-label={`Games in the list: ${title}`}>{list.map(([key, label]) => { const shown = !games.hidden.includes(key); const only = shown && visibleGames([...games.hidden, key]) === GAME_GROUPS; return <button key={key} aria-pressed={shown} disabled={only} onClick={() => onChange({ games: { hidden: shown ? [...games.hidden, key] : games.hidden.filter((entry) => entry !== key) } })}>{label}</button>; })}</div>)}</Section>
       </>}
 
       {tab === "ai" && <AiSettings saved={ai} onSaved={onAi}/>}

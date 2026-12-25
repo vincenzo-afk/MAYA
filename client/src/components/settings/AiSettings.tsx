@@ -37,7 +37,9 @@ export function AiSettings({ saved, onSaved }: { saved: AiConnection; onSaved: (
   };
   const store = async (connection: ReturnType<typeof input>) => {
     const next = await save.mutateAsync(connection);
-    setDraft((current) => next.mode === "built-in" ? { ...next, exact: current.exact } : next); setKey(undefined); setHeaders(undefined); onSaved(next);
+    // Whatever was typed while this was saving stays in the form.
+    setDraft((current) => current !== draft ? current : next.mode === "built-in" ? { ...next, exact: current.exact } : next);
+    setKey((current) => current === key ? undefined : current); setHeaders((current) => current === headers ? undefined : current); onSaved(next);
     void utils.maya.bootstrap.invalidate();
   };
   const useProvider = (entry: (typeof AI_PROVIDERS)[number]) => {
