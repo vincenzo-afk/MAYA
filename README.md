@@ -45,7 +45,7 @@ The experience is user-scoped. Messages, memories, mood entries, daily check-ins
 | Voice           | Voice-note recording and server-side transcription, browser speech synthesis, and browser speech-recognition call mode where supported.   |
 | Expression      | Emoji reactions, GIFs, and stickers inside the private conversation.                                                                      |
 | Activities      | Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and a voice game. |
-| Co-watching     | YouTube URL sessions with optional titles and notes, embedded through the `youtube-nocookie` domain.                                      |
+| Co-watching     | YouTube videos and video files from the device. Maya follows with still frames, short sound clips, and chat about the current moment. |
 | Account privacy | Passwordless Supabase email verification, a first-party signed session cookie, and user-scoped server procedures.                         |
 
 > **Companion boundary:** Maya’s prompt discloses that she is AI when asked, avoids claims of physical life or consciousness, and directs crisis content toward local emergency support and trusted people. [2]
@@ -192,7 +192,7 @@ Speech recognition is not available in every browser. The client displays a fall
 
 ### Activities and co-watching
 
-Open the activities drawer to choose a game, a prompt-based activity, the voice game, or YouTube co-watching. Game progress is saved through the authenticated `maya.saveGameSession` procedure. For co-watching, provide a valid YouTube URL, optionally add a title and notes, and save the session through `maya.saveYoutubeSession`. [10] [11]
+Open the activities drawer to choose a game, a prompt-based activity, the voice game, or YouTube co-watching. Game progress is saved through the authenticated `maya.saveGameSession` procedure. For co-watching, paste a YouTube link or choose a video file. Maya can see and hear a file directly. YouTube does not let other sites read its player, so **Let Maya watch** asks the browser to share the tab; this needs a desktop browser. Without it, Maya only knows the title and position. Frames and sound clips go to Groq through `maya.watchVideo` and are not stored; questions and answers join the normal chat. Groq limits image requests far more tightly than sound, so Maya listens continuously, looks when asked, and otherwise glances every few minutes. When the image limit is reached she answers from what she heard. [10] [11]
 
 ---
 
@@ -245,6 +245,7 @@ The client calls these procedures through `/api/trpc`.
 | `maya.setCompanionTone`                              | Mutation  | Protected      | Selects one of the supported companion tones.                                      |
 | `maya.saveGameSession`                               | Mutation  | Protected      | Persists supported activity state and an optional result.                          |
 | `maya.saveYoutubeSession`                            | Mutation  | Protected      | Persists a YouTube co-watch URL, title, and notes.                                 |
+| `maya.watchVideo`                                    | Mutation  | Protected      | Transcribes a short clip and, given a frame or question, returns Maya's reaction.  |
 
 Inputs are validated with Zod. The exact contracts are implemented in [`server/routers/maya.ts`](./server/routers/maya.ts). [5]
 
@@ -313,7 +314,8 @@ MAYA/
 - ✅ Browser voice-call mode and ten playback-style presets.
 - ✅ Emoji reactions, GIFs, and stickers.
 - ✅ Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and voice activities.
-- ✅ YouTube co-watch sessions with optional notes.
+- ✅ Co-watching for YouTube and local video files, with Maya seeing and hearing the video.
+- ✅ Automatic, light, and dark appearance; keyboard play on every board; layouts for phones, tablets, and large screens.
 - ✅ Automated type-check, test, and production-build validation through GitHub Actions.
 
 ### Known limitations

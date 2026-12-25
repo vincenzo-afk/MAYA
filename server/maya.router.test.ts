@@ -17,7 +17,7 @@ const dbMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./db", () => dbMocks);
-vi.mock("./mayaBrain", () => ({ generateMayaReply: vi.fn() }));
+vi.mock("./mayaBrain", async (importOriginal) => ({ ...await importOriginal<typeof import("./mayaBrain")>(), generateMayaReply: vi.fn() }));
 vi.mock("./_core/voiceTranscription", async (importOriginal) => ({ ...await importOriginal<typeof import("./_core/voiceTranscription")>(), transcribeAudio: vi.fn() }));
 vi.mock("./storage", () => ({ storagePut: vi.fn(async (key: string) => ({ key, url: `/manus-storage/${key}` })) }));
 

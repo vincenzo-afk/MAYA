@@ -10,6 +10,7 @@ import { createContext } from "./context";
 import { sdk } from "./sdk";
 import { serveStatic, setupVite } from "./vite";
 import { isLocalStorageMode } from "../localStore";
+import { getSupabaseServerClient } from "../supabaseConfig";
 import { HttpError } from "@shared/_core/errors";
 import { createMessage, getOwnUserMessage } from "../db";
 import { finalizeStreamedMayaReply, streamMayaReply } from "../mayaBrain";
@@ -105,6 +106,8 @@ async function startServer() {
   // Local mode signs in without email verification, so it must not be reachable from other devices.
   server.listen(port, isLocalStorageMode() ? "localhost" : undefined, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    // Creating the local database takes several seconds the first time, so start now rather than at the first sign-in.
+    if (isLocalStorageMode()) void getSupabaseServerClient().from("users").select("id").limit(1).then(({ error }) => console.log(error ? `Local database could not be opened: ${error.message}` : "Local database ready"));
   });
 }
 

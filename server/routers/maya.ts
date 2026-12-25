@@ -17,7 +17,8 @@ import {
   toggleMessageReaction,
   updatePreferences,
 } from "../db";
-import { generateMayaReply } from "../mayaBrain";
+import { generateMayaReply, inferStreamEmotion } from "../mayaBrain";
+import { clockTime, hearVideo, watchWithMaya } from "../mayaWatch";
 
 const messageInput = z.object({
   content: z.string().trim().min(1).max(4000),
@@ -132,6 +133,30 @@ export const mayaRouter = router({
     state: z.record(z.string(), z.unknown()),
     result: z.string().max(32).optional(),
   })).mutation(({ ctx, input }) => saveGameSession(ctx.user.id, input.gameType, input.state, input.result)),
+
+  /** Follows a video with the user: hears a short clip, and looks at the current frame when one is sent. */
+  watchVideo: protectedProcedure.input(z.object({
+    title: z.string().trim().max(200).optional(),
+    at: z.number().min(0).max(1_000_000),
+    duration: z.number().min(0).max(1_000_000).optional(),
+    moments: z.array(z.object({ at: z.number().min(0).max(1_000_000), heard: z.string().max(1200).optional(), seen: z.string().max(400).optional() })).max(40).default([]),
+    audio: z.string().max(6_000_000).optional(),
+    frame: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(1_500_000).optional(),
+    question: z.string().trim().min(1).max(1000).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const { audio, ...moment } = input;
+    const clip = audio ? decodeAudioDataUrl(audio) : null;
+    const heard = clip ? await hearVideo(clip.bytes, clip.mimeType) : "";
+    if (!input.frame && !input.question) return { heard, seen: "", reply: "", sawFrame: false };
+    const answer = await watchWithMaya({ ...moment, moments: heard ? [...input.moments, { at: input.at, heard }] : input.moments });
+    if (input.question) {
+      // Questions join the normal conversation so Maya can pick the thread up later.
+      const emotion = inferStreamEmotion(input.question);
+      await createMessage({ userId: ctx.user.id, role: "user", kind: "text", content: `${input.question}\n(watching ${input.title ? `“${input.title}”` : "a video"} at ${clockTime(input.at)})` });
+      await createMessage({ userId: ctx.user.id, role: "maya", kind: "text", content: answer.reply, emotion: emotion.label, emotionIntensity: emotion.intensity });
+    }
+    return { heard, ...answer };
+  }),
 
   saveYoutubeSession: protectedProcedure.input(z.object({
     videoUrl: z.string().url().max(2048),

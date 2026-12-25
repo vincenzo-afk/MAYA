@@ -5,14 +5,20 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0" />
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Maya — Your AI Companion</title>    
-    <!-- THIS IS THE START OF A COMMENT BLOCK, BLOCK TO BE DELETED: Google Fonts here, example:
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    THIS IS THE END OF A COMMENT BLOCK, BLOCK TO BE DELETED -->
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Maya is a warm AI companion for real conversations, voice notes and games." />
+    <title>Maya — Your AI Companion</title>
+    <script>
+      // Set light or dark before the first paint; client/src/lib/mayaAppearance.ts takes over afterwards.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("maya-appearance"); } catch (e) {}
+        var dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.mode = dark ? "dark" : "light";
+      })();
+    </script>
   </head>
 
   <body>

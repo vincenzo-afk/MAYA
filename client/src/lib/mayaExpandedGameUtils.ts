@@ -8,15 +8,22 @@ export type LudoState = {
   winner: Player | null;
 };
 
-export const LUDO_FINISH = 58;
+/** Positions 0–50 are the shared lap, 51–55 the private home column, and 56 is home. */
+export const LUDO_FINISH = 56;
+export const LUDO_LAST_LAP_SQUARE = 50;
 
 export function createLudoState(): LudoState {
   return { user: [-1, -1, -1, -1], maya: [-1, -1, -1, -1], turn: "user", winner: null };
 }
 
 export function ludoTrackSquare(player: Player, position: LudoToken) {
-  if (position < 0 || position > 51) return null;
+  if (position < 0 || position > LUDO_LAST_LAP_SQUARE) return null;
   return (position + (player === "maya" ? 26 : 0)) % 52;
+}
+
+/** Start squares and the starred squares, where tokens cannot be captured. */
+export function isLudoSafeSquare(square: number) {
+  return square % 13 === 0 || square % 13 === 8;
 }
 
 export function ludoLegalTokens(state: LudoState, player: Player, roll: number) {
@@ -40,14 +47,16 @@ export function applyLudoMove(state: LudoState, player: Player, tokenIndex: numb
   const otherPlayer: Player = player === "user" ? "maya" : "user";
   const other = [...state[otherPlayer]];
   const landing = ludoTrackSquare(player, own[tokenIndex]);
-  if (landing !== null) {
+  let captured = false;
+  if (landing !== null && !isLudoSafeSquare(landing)) {
     other.forEach((position, index) => {
-      if (ludoTrackSquare(otherPlayer, position) === landing) other[index] = -1;
+      if (ludoTrackSquare(otherPlayer, position) === landing) { other[index] = -1; captured = true; }
     });
   }
   const next = player === "user" ? { ...state, user: own, maya: other } : { ...state, maya: own, user: other };
   const winner = ludoWinner(next);
-  return { ...next, winner, turn: winner ? player : roll === 6 ? player : otherPlayer };
+  const rollsAgain = roll === 6 || captured || own[tokenIndex] === LUDO_FINISH;
+  return { ...next, winner, turn: winner || rollsAgain ? player : otherPlayer };
 }
 
 export function passLudoTurn(state: LudoState): LudoState {
@@ -93,16 +102,22 @@ export function connectFourDrop(board: ConnectFourBoard, column: number, player:
   return board.map((line, index) => index === row ? line.map((cell, col) => col === column ? player : cell) : [...line]);
 }
 
-function connectLine(board: ConnectFourBoard, row: number, col: number, rowStep: number, colStep: number) {
-  const player = board[row]?.[col];
-  if (!player) return false;
-  return [1, 2, 3].every((step) => board[row + rowStep * step]?.[col + colStep * step] === player);
+/** The four winning squares as [row, column], or an empty list. */
+export function connectFourLine(board: ConnectFourBoard): Array<[number, number]> {
+  for (let row = 0; row < 6; row += 1) for (let col = 0; col < 7; col += 1) {
+    const player = board[row][col];
+    if (!player) continue;
+    for (const [rowStep, colStep] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const line = [0, 1, 2, 3].map((step): [number, number] => [row + rowStep * step, col + colStep * step]);
+      if (line.every(([r, c]) => board[r]?.[c] === player)) return line;
+    }
+  }
+  return [];
 }
 
 export function connectFourResult(board: ConnectFourBoard): "U" | "M" | "draw" | null {
-  for (let row = 0; row < 6; row += 1) for (let col = 0; col < 7; col += 1) {
-    if ([[0, 1], [1, 0], [1, 1], [1, -1]].some(([r, c]) => connectLine(board, row, col, r, c))) return board[row][col] as "U" | "M";
-  }
+  const line = connectFourLine(board);
+  if (line.length) return board[line[0][0]][line[0][1]] as "U" | "M";
   return board.every((row) => row.every(Boolean)) ? "draw" : null;
 }
 

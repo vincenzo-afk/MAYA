@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { applyUserTicTacToeMove, bestTicTacToeMove, countSudokuSolutions, createMathProblem, createSudoku, mathClue, ticTacToeResult, youtubeId } from "../client/src/lib/mayaActivityUtils";
+import { applyUserTicTacToeMove, bestTicTacToeMove, countSudokuSolutions, createMathProblem, createSudoku, mathClue, sudokuConflicts, ticTacToeLine, ticTacToeResult, youtubeId } from "../client/src/lib/mayaActivityUtils";
 import { friendlyChessMove, friendlyConnectFourMove, friendlyLudoToken, friendlyMayaDice, friendlyTicTacToeMove, mayaThinkingDelay, type MayaGameKind } from "../client/src/lib/mayaGamePolicy";
 import { createMayaTurnController } from "../client/src/lib/mayaTurnController";
-import { WOULD_YOU_RATHER_PROMPTS, applyLudoMove, applySnakesLaddersRoll, connectFourDrop, connectFourResult, create2048Board, createConnectFourBoard, createLudoState, createSnakesLaddersState, is2048GameOver, move2048, nextWouldYouRatherIndex, resolveSnakesLaddersSquare } from "../client/src/lib/mayaExpandedGameUtils";
+import { WOULD_YOU_RATHER_PROMPTS, applyLudoMove, applySnakesLaddersRoll, connectFourDrop, connectFourLine, connectFourResult, create2048Board, createConnectFourBoard, createLudoState, createSnakesLaddersState, is2048GameOver, ludoLegalTokens, ludoTrackSquare, move2048, nextWouldYouRatherIndex, resolveSnakesLaddersSquare } from "../client/src/lib/mayaExpandedGameUtils";
+import { LUDO_LAP, ludoSquare, ludoWalk, snakesPoint, snakesWalk } from "../client/src/lib/mayaBoardGeometry";
 import { MAYA_GAME_SAVE_ERROR, reportMayaGameSaveFailure } from "../client/src/lib/mayaGameSessionUtils";
 
 describe("Maya activity game logic", () => {
@@ -137,8 +138,53 @@ describe("Maya activity game logic", () => {
     const captured = applyLudoMove(captureState, "maya", 0, 1);
     expect(captured.user[0]).toBe(-1);
 
-    const finishState = { ...initial, user: [58, 58, 58, 57], turn: "user" as const };
+    const finishState = { ...initial, user: [56, 56, 56, 55], turn: "user" as const };
     expect(applyLudoMove(finishState, "user", 3, 1).winner).toBe("user");
+  });
+
+  it("follows the standard Ludo lap: safe squares, home column, and bonus rolls", () => {
+    const start = createLudoState();
+    const near = { ...start, user: [7, -1, -1, -1], maya: [34, -1, -1, -1] };
+    expect(ludoTrackSquare("maya", 34)).toBe(8);
+    expect(applyLudoMove(near, "user", 0, 1).maya[0]).toBe(34);
+    const capture = applyLudoMove({ ...near, user: [8, -1, -1, -1], maya: [36, -1, -1, -1] }, "user", 0, 2);
+    expect([capture.maya[0], capture.turn]).toEqual([-1, "user"]);
+    expect(ludoTrackSquare("user", 50)).toBe(50);
+    expect(ludoTrackSquare("user", 51)).toBeNull();
+    expect(ludoLegalTokens({ ...start, user: [54, -1, -1, -1] }, "user", 3)).toEqual([]);
+    expect(applyLudoMove({ ...start, user: [54, -1, -1, -1] }, "user", 0, 2).turn).toBe("user");
+  });
+
+  it("draws both players' routes on real, distinct board squares", () => {
+    expect(new Set(LUDO_LAP.map(String)).size).toBe(52);
+    LUDO_LAP.forEach(([x, y], index) => { const [nx, ny] = LUDO_LAP[(index + 1) % 52]; expect(Math.max(Math.abs(nx - x), Math.abs(ny - y))).toBe(1); });
+    expect(ludoSquare("user", 0, 0)).toEqual([6, 13]);
+    expect(ludoSquare("maya", 0, 0)).toEqual([8, 1]);
+    expect(ludoSquare("user", 50, 0)).toEqual([7, 14]);
+    expect(ludoSquare("user", 51, 0)).toEqual([7, 13]);
+    expect(ludoSquare("maya", 51, 0)).toEqual([7, 1]);
+  });
+
+  it("walks tokens square by square, then takes the snake or ladder", () => {
+    expect(ludoWalk(-1, 0)).toEqual([0]);
+    expect(ludoWalk(3, 6)).toEqual([4, 5, 6]);
+    expect(ludoWalk(20, -1)).toEqual([-1]);
+    expect(snakesWalk(1, 14)).toEqual([2, 3, 4, 14]);
+    expect(snakesWalk(16, 7)).toEqual([17, 7]);
+    expect(snakesWalk(10, 13)).toEqual([11, 12, 13]);
+    expect(snakesWalk(40, 0)).toEqual([0]);
+    expect([snakesPoint(1), snakesPoint(10), snakesPoint(11), snakesPoint(100)]).toEqual([[0, 9], [9, 9], [9, 8], [0, 0]]);
+  });
+
+  it("finds clashing Sudoku entries and winning lines", () => {
+    const board = Array.from({ length: 9 }, () => Array(9).fill(0));
+    board[0][0] = 5; board[0][8] = 5; board[4][4] = 5;
+    expect(Array.from(sudokuConflicts(board)).sort()).toEqual([0, 8]);
+    expect(ticTacToeLine(["X", "X", "X", "", "O", "", "", "", "O"])).toEqual([0, 1, 2]);
+    expect(ticTacToeLine(Array(9).fill(""))).toEqual([]);
+    let four = createConnectFourBoard();
+    [0, 1, 2, 3].forEach((column) => { four = connectFourDrop(four, column, "U"); });
+    expect(connectFourLine(four)).toEqual([[5, 0], [5, 1], [5, 2], [5, 3]]);
   });
 
   it("keeps Maya's Ludo token choice legal and avoids a user capture when possible", () => {
@@ -153,7 +199,7 @@ describe("Maya activity game logic", () => {
     expect(opened.turn).toBe("user");
     const handedOff = applyLudoMove(opened, "user", 0, 1);
     expect(handedOff.turn).toBe("maya");
-    const completed = { ...createLudoState(), user: [58, 58, 58, 58], winner: "user" as const };
+    const completed = { ...createLudoState(), user: [56, 56, 56, 56], winner: "user" as const };
     expect(applyLudoMove(completed, "user", 0, 1)).toBe(completed);
   });
 

@@ -110,9 +110,29 @@ export function youtubeId(url: string) {
 
 const WIN_LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]] as const;
 
+export function ticTacToeLine(cells: TicTacToeCell[]): number[] {
+  return [...WIN_LINES.find(([a, b, c]) => cells[a] && cells[a] === cells[b] && cells[b] === cells[c]) ?? []];
+}
+
+/** Indexes (0–80) of filled cells that repeat a digit in their row, column or box. */
+export function sudokuConflicts(board: number[][]) {
+  const clashes = new Set<number>();
+  const seen = new Map<string, number>();
+  board.forEach((row, r) => row.forEach((digit, c) => {
+    if (!digit) return;
+    for (const unit of [`r${r}`, `c${c}`, `b${Math.floor(r / 3)}${Math.floor(c / 3)}`]) {
+      const key = `${unit}:${digit}`;
+      const earlier = seen.get(key);
+      if (earlier === undefined) seen.set(key, r * 9 + c);
+      else { clashes.add(earlier); clashes.add(r * 9 + c); }
+    }
+  }));
+  return clashes;
+}
+
 export function ticTacToeResult(cells: TicTacToeCell[]) {
-  const line = WIN_LINES.find(([a, b, c]) => cells[a] && cells[a] === cells[b] && cells[b] === cells[c]);
-  if (line) return cells[line[0]] as Exclude<TicTacToeCell, "">;
+  const line = ticTacToeLine(cells);
+  if (line.length) return cells[line[0]] as Exclude<TicTacToeCell, "">;
   return cells.every(Boolean) ? "draw" : null;
 }
 
