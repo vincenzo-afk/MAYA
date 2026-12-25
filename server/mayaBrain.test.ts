@@ -16,7 +16,7 @@ vi.mock("./db", () => ({
 import { invokeLLMStream } from "./_core/llm";
 import { getRecentMessages } from "./db";
 import { DEFAULT_SETTINGS, mergeSettings } from "../shared/mayaSettings";
-import { buildMayaContext, extractStreamMemories, inferStreamEmotion, MAYA_STREAM_SYSTEM_PROMPT, streamMayaReply } from "./mayaBrain";
+import { buildMayaContext, extractStreamMemories, inferStreamEmotion, MAYA_STREAM_SYSTEM_PROMPT, plainDashes, streamMayaReply } from "./mayaBrain";
 
 describe("Maya's emotional response helpers", () => {
   it("responds with care to language that needs gentleness", () => {
@@ -38,9 +38,16 @@ describe("Maya's emotional response helpers", () => {
   });
 
   it("keeps the streaming persona natural and bounded", () => {
-    expect(MAYA_STREAM_SYSTEM_PROMPT).toContain("Ask at most one open, useful follow-up");
+    expect(MAYA_STREAM_SYSTEM_PROMPT).toContain("ask at most one, about something specific they said");
     expect(MAYA_STREAM_SYSTEM_PROMPT).toContain("Never pressure the user to depend on you");
     expect(MAYA_STREAM_SYSTEM_PROMPT).toContain("markdown");
+  });
+
+  it("turns long dashes into ordinary punctuation, even when they arrive in pieces", () => {
+    const write = (...parts: string[]) => { const plain = plainDashes(); return parts.map(plain).join(""); };
+    expect(write("long day—what", " now?")).toBe("long day, what now?");
+    expect(write("long day ", "—", " what now?")).toBe("long day - what now?");
+    expect(write("pages 3–5, well-known")).toBe("pages 3–5, well-known");
   });
 });
 

@@ -1,12 +1,12 @@
 export const CONNECTION_PROMPTS = [
-  "Ask me one unexpectedly good this-or-that question, then tell me your pick.",
-  "Give me a tiny reset for this moment — nothing preachy, just something I can actually do.",
-  "Ask me a thoughtful question that makes an ordinary day feel a little more interesting.",
-  "Let’s make a two-minute plan for the rest of my day. Keep it simple.",
+  "Ask me a this-or-that question, then tell me your pick.",
+  "I need a short break. What should I do for two minutes?",
+  "Ask me something nobody has asked me this week.",
+  "Help me plan the rest of my day.",
 ] as const;
 
 export function buildLittleWinMessage(win: string) {
-  return `I want to share a small win: ${win.trim()}. Celebrate it naturally — warm but not over the top, and ask one follow-up only if it fits.`;
+  return `I had a small win: ${win.trim()}`;
 }
 
 export function pickConnectionPrompt(random: () => number = Math.random) {

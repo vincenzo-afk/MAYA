@@ -1,6 +1,6 @@
 # MAYA
 
-> A private AI companion web app for emotionally aware conversation, voice notes, memories, shared activities, and gentle continuity.
+> A private AI companion web app for chat, voice notes, calls, memories and games.
 
 [![CI](https://github.com/vincenzo-afk/MAYA/actions/workflows/ci.yml/badge.svg)](https://github.com/vincenzo-afk/MAYA/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white)](https://react.dev/)
@@ -44,7 +44,7 @@ The experience is user-scoped. Messages, memories, mood entries, daily check-ins
 | Continuity      | Durable memory candidates for personal facts, relationship context, recurring mood, and meaningful topics.                                |
 | Voice           | Voice-note recording and server-side transcription, browser speech synthesis, and browser speech-recognition call mode where supported.   |
 | Expression      | Emoji reactions, animated GIFs, and stickers from both sides: Maya sends them when they fit the moment, and always when asked.             |
-| Activities      | Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and a voice game. |
+| Activities      | 21 in all. Against Maya: chess, checkers, Ludo, Snakes & Ladders, Connect Four, Reversi, Battleship, dots and boxes, memory, XO, and rock paper scissors. Alone: Sudoku, 2048, Minesweeper, guess the word, riddles, math, weekdays, and tongue twisters. Together: Would You Rather and co-watching. |
 | Co-watching     | YouTube videos and video files from the device. Maya follows with still frames, short sound clips, and chat about the current moment. |
 | Personalisation | Name, picture, personality, language, colours, text size, layout, voice, and game level, all changeable in Settings.                          |
 | Your own AI     | Any OpenAI-compatible model, from a hosted service or running on the user's computer, instead of the built-in one.                          |
@@ -193,7 +193,7 @@ The development script runs `tsx watch server/_core/index.ts`. The server prefer
 | ---------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | Voice note | Record audio, upload it, transcribe it on the server, and receive Maya’s reply.                              | Microphone permission, Supabase Storage, Groq transcription, and a payload below 16 MB.           |
 | Voice call | Start the browser call interface; speech recognition captures input and speech synthesis reads Maya’s reply. | Browser support for `SpeechRecognition` or `webkitSpeechRecognition`, plus microphone permission. |
-| Voice game | Use the activity prompt and speak when the game requests input.                                              | Browser speech-recognition support.                                                               |
+| Tongue twisters | Use the activity prompt and speak when the game requests input.                                              | Browser speech-recognition support.                                                               |
 
 Speech recognition is not available in every browser. The client displays a fallback when the capability is missing. [9]
 
@@ -246,7 +246,7 @@ On a hosted HTTPS address, use the browser's **Add to Home Screen** or **Install
 
 ### Activities and co-watching
 
-Open the activities drawer to choose a game, a prompt-based activity, the voice game, or co-watching. Every move Maya makes comes from code in the app, not from an AI model, so games are instant and work whichever model is connected. **Relaxed** lets you win more often, **Even** is a fair match, and **Sharp** plays to win. She celebrates each finished game, whether you or she won. Game progress is saved through the authenticated `maya.saveGameSession` procedure. For co-watching, paste a YouTube link or choose a video file. Maya can see and hear a file directly. YouTube does not let other sites read its player, so **Let Maya watch** asks the browser to share the tab; this needs a desktop browser. Without it, Maya only knows the title and position. Frames and sound clips go to Groq through `maya.watchVideo` and are not stored; questions and answers join the normal chat. Groq limits image requests far more tightly than sound, so Maya listens continuously, looks when asked, and otherwise glances every few minutes. When the image limit is reached she answers from what she heard. [10] [11]
+Open the activities drawer to choose a game, or co-watching. Every move Maya makes comes from code in the app, not from an AI model, so games are instant and work whichever model is connected. **Relaxed** lets you win more often, **Even** is a fair match, and **Sharp** plays to win. She celebrates each finished game, whether you or she won. Progress in most games is saved through the authenticated `maya.saveGameSession` procedure; the newer table games keep their place only while the games window is open. For co-watching, paste a YouTube link or choose a video file. Maya can see and hear a file directly. YouTube does not let other sites read its player, so **Let Maya watch** asks the browser to share the tab; this needs a desktop browser. Without it, Maya only knows the title and position. Frames and sound clips go to Groq through `maya.watchVideo` and are not stored; questions and answers join the normal chat. Groq limits image requests far more tightly than sound, so Maya listens continuously, looks when asked, and otherwise glances every few minutes. When the image limit is reached she answers from what she heard. [10] [11]
 
 ---
 
@@ -345,7 +345,8 @@ MAYA/
 │       │   ├── settings/             # Settings sections, including AI model
 │       │   ├── games/                # Boards, co-watch, and celebrations
 │       │   └── ui/                   # Shared UI primitives
-│       ├── lib/mayaGameEngine.ts     # Maya's moves in every board game
+│       ├── lib/mayaGameEngine.ts     # Maya's moves in chess, Ludo, Connect Four and XO
+│       ├── lib/mayaTableGames.ts     # Rules and Maya's moves for the table games
 │       ├── pages/Home.tsx            # Home route
 │       ├── main.tsx                  # React Query and tRPC bootstrap
 │       └── index.css                 # Global visual system
@@ -388,7 +389,7 @@ MAYA/
 - ✅ Server-side voice-note transcription and private media storage.
 - ✅ Browser voice-call mode and ten playback-style presets.
 - ✅ Emoji reactions, GIFs, and stickers, sent by you or by Maya.
-- ✅ Chess, Sudoku, tic-tac-toe, Ludo, Snakes & Ladders, Connect Four, 2048, Would You Rather, brainteasers, math, calendar, and voice activities.
+- ✅ 21 games and activities. Checkers, Reversi, Battleship, dots and boxes, memory, rock paper scissors, Minesweeper, and guess the word keep their place until the games window closes and are not stored in the database.
 - ✅ Co-watching for YouTube and local video files, with Maya seeing and hearing the video.
 - ✅ Settings for look, personality, voice, chat, games, and data.
 - ✅ User-connected AI models, hosted or local.

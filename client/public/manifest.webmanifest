@@ -1,7 +1,7 @@
 {
   "name": "Maya",
   "short_name": "Maya",
-  "description": "A warm AI companion for real conversations, voice notes and games.",
+  "description": "Chat, call and play games with Maya.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

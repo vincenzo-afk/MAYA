@@ -3,7 +3,7 @@ import { Chess } from "chess.js";
 import { applyUserTicTacToeMove, bestTicTacToeMove, countSudokuSolutions, createMathProblem, createSudoku, mathClue, sudokuConflicts, ticTacToeLine, ticTacToeResult, youtubeId } from "../client/src/lib/mayaActivityUtils";
 import { friendlyChessMove, friendlyConnectFourMove, friendlyLudoToken, friendlyMayaDice, friendlyTicTacToeMove, mayaThinkingDelay, type MayaGameKind } from "../client/src/lib/mayaGamePolicy";
 import { createMayaTurnController } from "../client/src/lib/mayaTurnController";
-import { WOULD_YOU_RATHER_PROMPTS, applyLudoMove, applySnakesLaddersRoll, connectFourDrop, connectFourLine, connectFourResult, create2048Board, createConnectFourBoard, createLudoState, createSnakesLaddersState, is2048GameOver, ludoLegalTokens, ludoTrackSquare, move2048, nextWouldYouRatherIndex, resolveSnakesLaddersSquare } from "../client/src/lib/mayaExpandedGameUtils";
+import { WOULD_YOU_RATHER, applyLudoMove, applySnakesLaddersRoll, connectFourDrop, connectFourLine, connectFourResult, create2048Board, createConnectFourBoard, createLudoState, createSnakesLaddersState, is2048GameOver, ludoLegalTokens, ludoTrackSquare, move2048, nextWouldYouRatherIndex, resolveSnakesLaddersSquare } from "../client/src/lib/mayaExpandedGameUtils";
 import { LUDO_LAP, ludoSquare, ludoWalk, snakesPoint, snakesWalk } from "../client/src/lib/mayaBoardGeometry";
 import { MAYA_GAME_SAVE_ERROR, reportMayaGameSaveFailure } from "../client/src/lib/mayaGameSessionUtils";
 
@@ -252,8 +252,8 @@ describe("Maya activity game logic", () => {
   });
 
   it("rotates companion prompts without leaving the curated Would You Rather deck", () => {
-    expect(nextWouldYouRatherIndex(WOULD_YOU_RATHER_PROMPTS.length - 1)).toBe(0);
-    expect(WOULD_YOU_RATHER_PROMPTS[nextWouldYouRatherIndex(0)]).toContain("memory");
+    expect(nextWouldYouRatherIndex(WOULD_YOU_RATHER.length - 1)).toBe(0);
+    expect(nextWouldYouRatherIndex(0)).toBe(1);
   });
 
   it("keeps a round playable and gives a clear message if private game-session persistence fails", () => {

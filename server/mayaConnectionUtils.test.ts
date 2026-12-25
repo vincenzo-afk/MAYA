@@ -3,7 +3,7 @@ import { CONNECTION_PROMPTS, buildLittleWinMessage, pickConnectionPrompt } from 
 
 describe("Maya Connection helpers", () => {
   it("creates a bounded, natural little-win message without retaining extra whitespace", () => {
-    expect(buildLittleWinMessage("  I finished my walk  ")).toBe("I want to share a small win: I finished my walk. Celebrate it naturally — warm but not over the top, and ask one follow-up only if it fits.");
+    expect(buildLittleWinMessage("  I finished my walk  ")).toBe("I had a small win: I finished my walk");
   });
 
   it("chooses a valid prompt deterministically at the lower and upper bounds", () => {

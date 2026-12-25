@@ -172,13 +172,21 @@ export function is2048GameOver(board: TileBoard) {
   return !(["left", "right", "up", "down"] as TileDirection[]).some((direction) => move2048(board, direction, () => 0).moved);
 }
 
-export const WOULD_YOU_RATHER_PROMPTS = [
-  "Would you rather have a slow sunrise coffee or a midnight walk with your favorite song?",
-  "Would you rather revisit one happy memory or get a tiny clue about a future adventure?",
-  "Would you rather be known for your kindness or your courage?",
-  "Would you rather build a blanket fort for a rainy day or chase the best street-food spot in town?",
-] as const;
+export const WOULD_YOU_RATHER: Array<{ first: string; second: string; maya: "first" | "second"; why: string }> = [
+  { first: "Always be ten minutes late", second: "Always be twenty minutes early", maya: "second", why: "Twenty spare minutes is a cup of chai." },
+  { first: "Relive one good day", second: "Skip one bad day", maya: "first", why: "Bad days usually end up as good stories." },
+  { first: "Give up spicy food", second: "Give up sweets", maya: "second", why: "Life without pickle is not a life." },
+  { first: "Have a rewind button", second: "Have a pause button", maya: "second", why: "Rewinding would mean redoing every awkward moment." },
+  { first: "Live by the sea", second: "Live in the mountains", maya: "first", why: "Noisy waves beat quiet hills." },
+  { first: "Read minds for a day", second: "Be invisible for a day", maya: "second", why: "I don’t want to know what people think of my jokes." },
+  { first: "Never use a phone again", second: "Never watch a film again", maya: "second", why: "Books would cover for the films." },
+  { first: "Win every argument", second: "Never have to argue", maya: "second", why: "Winning still costs you the evening." },
+  { first: "Cook every meal yourself", second: "Never cook again", maya: "first", why: "Midnight Maggi has to stay on the table." },
+  { first: "Speak every language", second: "Play every instrument", maya: "first", why: "Imagine the street food you could ask about." },
+  { first: "Always feel a bit cold", second: "Always feel a bit warm", maya: "first", why: "You can always add a blanket." },
+  { first: "Know how your story ends", second: "Be surprised", maya: "second", why: "No spoilers, please." },
+];
 
 export function nextWouldYouRatherIndex(current: number) {
-  return (current + 1) % WOULD_YOU_RATHER_PROMPTS.length;
+  return (current + 1) % WOULD_YOU_RATHER.length;
 }

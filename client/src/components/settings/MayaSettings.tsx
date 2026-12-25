@@ -183,7 +183,7 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <Toggle label="Hide the chat when I look away" hint="Blurs it while you use another window or tab." on={chat.hideAway} onChange={(hideAway) => onChange({ chat: { hideAway } })}/>
         <TextField long title="Quick replies" hint="Buttons above the message box. One per line, up to six." value={chat.quickReplies.join("\n")} max={500} placeholder={"Good morning!\nHow was your day?"} onSave={(text) => onChange({ chat: { quickReplies: parseLines(text, 80, 6) } })}/>
         <TextField title="Your reactions" hint="Up to ten emojis to react with. Leave it empty for the usual ones." value={chat.reactions.join(" ")} max={120} placeholder={MAYA_REACTIONS.join(" ")} onSave={(text) => { const reactions = parseReactions(text); if (text && !reactions.length) toast.error("Use emojis only."); else onChange({ chat: { reactions } }); }}/>
-        <TextField title="Greeting" hint="Shown in an empty chat." value={chat.greeting} max={120} placeholder="How are you, really?" onSave={(greeting) => onChange({ chat: { greeting } })}/>
+        <TextField title="Greeting" hint="Shown in an empty chat." value={chat.greeting} max={120} placeholder="What’s going on?" onSave={(greeting) => onChange({ chat: { greeting } })}/>
         <TextField long title="Chat starters" hint="Shown in an empty chat. One per line, up to six." value={(chat.starters.length ? chat.starters : DEFAULT_STARTERS).join("\n")} max={500} onSave={(text) => { const starters = parseLines(text, 80, 6); onChange({ chat: { starters: starters.join("\n") === DEFAULT_STARTERS.join("\n") ? [] : starters } }); }}/>
         <div className="maya-wide-only"><Section title="Side menu" hint="Tap to hide or show."><div className="maya-chips" role="group" aria-label="Side menu">{MENU.map(([key, label]) => { const hidden = chat.hiddenMenu.includes(key); return <button key={key} aria-pressed={!hidden} onClick={() => onChange({ chat: { hiddenMenu: hidden ? chat.hiddenMenu.filter((entry) => entry !== key) : [...chat.hiddenMenu, key] } })}>{label}</button>; })}</div></Section>
         <Toggle label="Show the last message in the side menu" on={chat.showPreview} onChange={(showPreview) => onChange({ chat: { showPreview } })}/></div>
@@ -192,7 +192,7 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
       {tab === "games" && <>
         <Choice title={`How well ${companion.name} plays games`} value={games.level} options={[["relaxed", "Relaxed"], ["even", "Even"], ["sharp", "Sharp"]]} onChange={(level) => onChange({ games: { level } })}/>
         <Choice title={`How fast ${companion.name} plays`} value={games.pace} options={[["quick", "Quick"], ["normal", "Normal"], ["slow", "Slow"]]} onChange={(pace) => onChange({ games: { pace } })}/>
-        <Choice title="Board colours" hint="For chess and Connect Four." value={look.board} options={[["rose", "Rose"], ["wood", "Wood"], ["stone", "Stone"]]} onChange={(board) => onChange({ look: { board } })}/>
+        <Choice title="Board colours" hint="For chess, checkers, Reversi and Connect Four." value={look.board} options={[["rose", "Rose"], ["wood", "Wood"], ["stone", "Stone"]]} onChange={(board) => onChange({ look: { board } })}/>
         <Toggle label="Celebrate when someone wins" on={games.celebrate} onChange={(celebrate) => onChange({ games: { celebrate } })}/>
       </>}
 
@@ -209,7 +209,7 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
 
       {tab === "account" && <>
         <div className="maya-mobile-only"><Section title="Your space"><button className="maya-setting-row" onClick={onMemories}><Heart size={17}/><span>Memories</span><ChevronRight size={16}/></button><button className="maya-setting-row" onClick={onMood}><Waves size={17}/><span>Mood journal</span><ChevronRight size={16}/></button><button className="maya-setting-row" onClick={onCheckIn}><Lightbulb size={17}/><span>Daily check-in</span><ChevronRight size={16}/></button></Section></div>
-        <Section title="Private by design"><p>Your chats, memories, journal and settings belong to your account alone. To answer you, messages go to the AI chosen under AI model.</p></Section>
+        <Section title="Privacy"><p>Your chats, memories, journal and settings belong to your account alone. To answer you, messages go to the AI chosen under AI model.</p></Section>
         <Section title="Account"><button className="maya-setting-row" onClick={onSignOut}><LogOut size={17}/><span>Sign out{email ? ` of ${email}` : ""}</span><ChevronRight size={16}/></button></Section>
       </>}
     </div>

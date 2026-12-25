@@ -30,5 +30,5 @@ export function userWin(text: string, callMe = ""): Win {
 }
 
 export function mayaWin(text: string): Win {
-  return { winner: "maya", title: "I won this one!", text: `${text} Congratulations to you too: ${pick(["that was a really good game.", "you made me work for it.", "you played it well."])}`, gif: pick(["dance", "cool", "laugh"]) };
+  return { winner: "maya", title: "I won this one!", text: `${text} ${pick(["Congratulations on a good game.", "Congratulations, you made me work for it."])}`, gif: pick(["dance", "cool", "laugh"]) };
 }

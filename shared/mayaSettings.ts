@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS: MayaSettings = {
 };
 
 /** Shown in an empty chat until the user writes their own. */
-export const DEFAULT_STARTERS = ["I just need someone to talk to", "Tell me something that’ll make me smile", "Can we plan my evening?", "Let’s play something"];
+export const DEFAULT_STARTERS = ["I had a long day", "Tell me a joke", "Help me plan my evening", "Let’s play something"];
 
 /** The database keeps a reaction in a short column, so long joined emojis do not fit. */
 const REACTION = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator}{2})", "u");

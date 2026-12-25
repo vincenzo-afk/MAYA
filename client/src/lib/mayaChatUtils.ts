@@ -57,16 +57,16 @@ export function voicePreviewText(styleName: string) {
 }
 
 export const MAYA_VOICE_STYLES = [
-  { name: "Soft & warm", tagline: "Gentle, close, unhurried", rate: 0.95, pitch: 1.12 },
-  { name: "Bright bestie", tagline: "Sparkly and upbeat", rate: 1.04, pitch: 1.28 },
-  { name: "Calm confidante", tagline: "Grounded and steady", rate: 0.88, pitch: 0.96 },
-  { name: "Playful tease", tagline: "Mischief in her smile", rate: 1.08, pitch: 1.34 },
-  { name: "Late-night radio", tagline: "Low, intimate, mellow", rate: 0.82, pitch: 0.86 },
-  { name: "Thoughtful guide", tagline: "Clear and reflective", rate: 0.9, pitch: 1.02 },
-  { name: "Sunshine", tagline: "Optimistic and light", rate: 1.1, pitch: 1.38 },
-  { name: "Hinglish rhythm", tagline: "Easy, expressive flow", rate: 0.98, pitch: 1.18 },
-  { name: "Dreamy", tagline: "Airy and imaginative", rate: 0.86, pitch: 1.24 },
-  { name: "Quiet strength", tagline: "Warm, assured, direct", rate: 0.92, pitch: 0.91 },
+  { name: "Soft & warm", tagline: "Slow, a little high", rate: 0.95, pitch: 1.12 },
+  { name: "Bright", tagline: "Quick and high", rate: 1.04, pitch: 1.28 },
+  { name: "Calm", tagline: "Slow and even", rate: 0.88, pitch: 0.96 },
+  { name: "Playful", tagline: "Fast, very high", rate: 1.08, pitch: 1.34 },
+  { name: "Late-night radio", tagline: "The slowest and lowest", rate: 0.82, pitch: 0.86 },
+  { name: "Clear", tagline: "Plain, a bit slow", rate: 0.9, pitch: 1.02 },
+  { name: "Sunny", tagline: "The fastest and highest", rate: 1.1, pitch: 1.38 },
+  { name: "Hinglish", tagline: "Close to normal speech", rate: 0.98, pitch: 1.18 },
+  { name: "Dreamy", tagline: "Slow and high", rate: 0.86, pitch: 1.24 },
+  { name: "Steady", tagline: "Low and firm", rate: 0.92, pitch: 0.91 },
 ] as const;
 
 export function selectedVoiceSettings(styleIndex: number, availableVoices: number) {

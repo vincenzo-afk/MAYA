@@ -1,7 +1,7 @@
 import { invokeLLM, type LlmTarget, type MessageContent } from "./_core/llm";
 import { getFileExtension, transcribeAudio, type WhisperSegment } from "./_core/voiceTranscription";
 import { withoutThinking } from "../shared/mayaSettings";
-import { MAYA_STREAM_SYSTEM_PROMPT } from "./mayaBrain";
+import { MAYA_STREAM_SYSTEM_PROMPT, plainDashes } from "./mayaBrain";
 
 /** The only Groq model on offer that accepts images. */
 export const GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
@@ -63,7 +63,7 @@ export function parseWatchReply(raw: unknown) {
   const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { seen?: unknown; reply?: unknown };
   const reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
   if (!reply) throw new Error("Maya's reply was empty.");
-  return { seen: typeof parsed.seen === "string" ? parsed.seen.trim().slice(0, 400) : "", reply: reply.slice(0, 2000) };
+  return { seen: typeof parsed.seen === "string" ? parsed.seen.trim().slice(0, 400) : "", reply: plainDashes()(reply).slice(0, 2000) };
 }
 
 async function ask(input: WatchInput, target?: LlmTarget) {
