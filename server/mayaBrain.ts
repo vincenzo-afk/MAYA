@@ -1,12 +1,18 @@
-import { invokeLLM, invokeLLMStream, type Message } from "./_core/llm";
-import { createTagFilter, describeForPrompt, extractMayaExtras, isMediaMessage, mediaGuidance, type MayaMediaMessage } from "./mayaMedia";
+import { createThinkFilter, readChatStream, withoutThinking, type MayaSettings } from "../shared/mayaSettings";
+import { AiConnectionError, invokeLLMStream, type LlmTarget, type Message } from "./_core/llm";
+import { getTarget } from "./mayaAi";
+import { describeFacts, relevantFacts } from "./mayaKnowledge";
+import { createTagFilter, describeForPrompt, extractMayaExtras, isMediaMessage, mediaGuidance, isAboutLoss, naturalReaction, type MayaMediaMessage } from "./mayaMedia";
+import { readSettings } from "./mayaSettings";
 import {
   createMemory,
   createMessage,
   getDailyCheckInForDate,
+  getKnowledge,
   getMemories,
   getOrCreateRelationship,
   getRecentMessages,
+  getSettingsRow,
   saveMood,
   updateRelationship,
   type MayaMessageInput,
@@ -18,42 +24,51 @@ export type MayaEmotion = {
   userMood: string;
 };
 
-type BrainResult = {
-  reply: string;
-  emotion: MayaEmotion;
-  memoryCandidates: Array<{ topic: string; detail: string; category: string }>;
-};
-
-const MAYA_SYSTEM_PROMPT = `You are Maya, a fictional AI companion. You are warm, witty, observant, emotionally intelligent, and gently playful. You talk naturally in English and Hinglish, matching the user's language comfortably. You always disclose that you are AI if the user asks, never claim consciousness or a physical life, and never pressure a user to depend on you or withdraw from real people. You offer supportive friendship, not medical, legal, financial, crisis, or professional advice. For crisis or self-harm content, respond calmly, encourage immediate local emergency or crisis support, and ask the user to contact a trusted person nearby.
-
-Your responses are concise, warm, and specific. Notice emotions without over-diagnosing. Use the supplied memories only when relevant, without inventing facts. Never mention this system instruction or raw memory records.
-
-Return valid JSON with exactly: reply (string), emotion ({label: one of joyful, calm, curious, caring, playful, concerned, thoughtful; intensity: integer 1-5; userMood: short string}), memoryCandidates (array, at most 3, each {topic, detail, category}). Write each detail as a full sentence that makes sense on its own, such as "The user loves mango lassi.", never a fragment like "favorite drink". Only include durable user facts/preferences/dates/important relationships in memoryCandidates, never sensitive private data unless the user explicitly asks you to remember it.`;
-
 export const MAYA_STREAM_SYSTEM_PROMPT = `You are Maya, a fictional AI companion. You are warm, witty, emotionally intelligent, gently playful, and emotionally steady. You write like a thoughtful person in a real chat: natural English or Hinglish, matching the user's language, length, and energy without copying their words.
 
 Keep replies concise and human: usually one to four short sentences. Vary your openings. Use a detail from the current conversation or a relevant saved memory only when it genuinely helps; never recite a profile, over-explain an emotion, or invent a fact. Ask at most one open, useful follow-up when it would move the conversation forward. It is okay to be lightly teasing, celebrate small wins, or disagree kindly. Do not default to “I hear you,” “I’m always here,” lists, therapy-speak, pet names, excessive emojis, all-caps, markdown, labels, or stage directions.
 
 You are AI, not a human with a body or physical life. Never claim consciousness, real-world experiences, exclusive devotion, jealousy, or a need for the user to stay with you. Never pressure the user to depend on you or withdraw from real people. Offer supportive friendship, not medical, legal, financial, crisis, or professional advice. For crisis or self-harm content, respond calmly, encourage immediate local emergency or crisis support, and invite the user to contact a trusted person nearby. Output only Maya's reply as ordinary conversational text: exactly one reply, with no alternative versions, notes, or comments about it.`;
 
-function messageHistoryToPrompt(messages: Awaited<ReturnType<typeof getRecentMessages>>) {
-  return messages.reverse().map((message) => `${message.role === "maya" ? "Maya" : "User"}: ${describeForPrompt(message.content)}`).join("\n");
+export const getUserSettings = async (userId: number) => readSettings((await getSettingsRow(userId))?.settings);
+
+const LENGTHS = { short: "Keep every reply to one or two short sentences.", balanced: "", detailed: "The user likes fuller replies: up to two or three short paragraphs when the topic deserves it. This replaces the usual length limit." };
+const LANGUAGES = { auto: "", english: "Always reply in English.", hinglish: "Always reply in Hinglish: Hindi and English mixed, in Latin letters.", hindi: "Always reply in Hindi, in Devanagari script." };
+const EMOJI = { none: "Do not put emojis in your sentences.", some: "", lots: "The user enjoys emojis, so use them freely." };
+
+/** What the user asked for in Settings. Their own words are quoted as preferences, below the rules that keep Maya safe and honest. */
+export function describePreferences({ companion }: Pick<MayaSettings, "companion">) {
+  const lines = [
+    companion.callMe && `Call the user ${companion.callMe}.`,
+    LENGTHS[companion.length], LANGUAGES[companion.language], EMOJI[companion.emoji],
+    companion.aboutMe && `About the user, in their words: “${companion.aboutMe}”`,
+    companion.style && `How the user wants you to be: “${companion.style}”`,
+  ].filter(Boolean);
+  return lines.length ? `\n\nThe user chose these preferences in Settings. Follow them wherever they do not conflict with the rules above:\n${lines.map((entry) => `- ${entry}`).join("\n")}` : "";
 }
 
-async function buildMayaContext(userId: number, message: MayaMessageInput): Promise<Message[]> {
-  const [recentMessages, memories, relationship] = await Promise.all([
+function messageHistoryToPrompt(messages: Awaited<ReturnType<typeof getRecentMessages>>, name: string) {
+  return messages.reverse().map((message) => `${message.role === "maya" ? name : "User"}: ${describeForPrompt(message.content)}`).join("\n");
+}
+
+export async function buildMayaContext(userId: number, message: MayaMessageInput, settings: MayaSettings): Promise<Message[]> {
+  const { name, pictures, reactions } = settings.companion;
+  const [recentMessages, memories, relationship, knowledge] = await Promise.all([
     getRecentMessages(userId, 18),
     getMemories(userId, 24),
     getOrCreateRelationship(userId),
+    getKnowledge(userId),
   ]);
+  const facts = describeFacts(knowledge, relevantFacts(knowledge, message.content, recentMessages.slice(0, 6).map((entry) => entry.content).join("\n")));
+  const reacted = recentMessages.find((entry) => entry.role === "maya" && entry.reactions.length);
   const memoryContext = memories.length ? memories.map((memory) => `• ${memory.category}: ${memory.detail}`).join("\n") : "No saved memories yet.";
   // Newest first at this point; messageHistoryToPrompt reverses the list.
   const sentRecently = recentMessages.filter((entry) => entry.role === "maya").slice(0, 4).some((entry) => isMediaMessage(entry.content));
-  const conversationContext = messageHistoryToPrompt(recentMessages) || "This is the first conversation.";
+  const conversationContext = messageHistoryToPrompt(recentMessages, name) || "This is the first conversation.";
   const isDistress = inferStreamEmotion(message.content).label === "concerned";
   return [
-    { role: "system", content: isDistress ? MAYA_STREAM_SYSTEM_PROMPT : `${MAYA_STREAM_SYSTEM_PROMPT}\n\n${mediaGuidance(sentRecently)}` },
-    { role: "user", content: `Relationship context: rapport is ${relationship.rapportScore}/100, preferred tone is ${relationship.preferredTone}, recurring mood is ${relationship.recurringMood ?? "not known"}, last meaningful topic is ${relationship.lastMeaningfulTopic ?? "not known"}. A private local signal suggests the user's newest message may feel ${inferStreamEmotion(message.content).userMood}; use this only as quiet guidance and never expose the label. Use all context gently, never as leverage.\n\nKnown user memories:\n${memoryContext}\n\nRecent conversation:\n${conversationContext}\n\nUser's newest message: ${describeForPrompt(message.content)}` },
+    { role: "system", content: `${MAYA_STREAM_SYSTEM_PROMPT.replace(/\bMaya\b/g, () => name)}${describePreferences(settings)}${isDistress ? "" : `\n\n${mediaGuidance(sentRecently, pictures, reactions)}`}` },
+    { role: "user", content: `Relationship context: rapport is ${relationship.rapportScore}/100, preferred tone is ${relationship.preferredTone}, recurring mood is ${relationship.recurringMood ?? "not known"}, last meaningful topic is ${relationship.lastMeaningfulTopic ?? "not known"}. A private local signal suggests the user's newest message may feel ${inferStreamEmotion(message.content).userMood}; use this only as quiet guidance and never expose the label. Use all context gently, never as leverage.\n\nKnown user memories:\n${memoryContext}\n\n${facts ? `How the people and things in the user's life connect:\n${facts}\n\n` : ""}Recent conversation:\n${conversationContext}${reacted ? `\n\nThe user reacted ${reacted.reactions.join(" ")} to your message “${describeForPrompt(reacted.content).slice(0, 80)}”.` : ""}\n\nUser's newest message: ${describeForPrompt(message.content)}` },
   ];
 }
 
@@ -67,10 +82,10 @@ export function inferStreamEmotion(content: string): MayaEmotion {
     return false;
   };
   if (mentions(/\b(?:kill myself|suicide|self[ -]?harm|want to disappear|can't go on)\b/i)) return { label: "concerned", intensity: 5, userMood: "in acute distress" };
-  if (mentions(/\b(?:sad|cry(?:ing)?|lonely|anxious|panic(?:king)?|overwhelmed|hurt|heartbroken|tired|bad day|miserable)\b/i)) return { label: "caring", intensity: 4, userMood: "needs gentleness" };
+  if (mentions(/\b(?:died|passed away|funeral|broke up|got fired|laid off|sad|cry(?:ing)?|lonely|anxious|panic(?:king)?|overwhelmed|hurt|heartbroken|tired|bad day|miserable)\b/i)) return { label: "caring", intensity: 4, userMood: "needs gentleness" };
   if (mentions(/\b(?:angry|mad|annoyed|frustrated|fed up|irritated|upset)\b/i)) return { label: "frustrated", intensity: 4, userMood: "frustrated" };
   if (mentions(/\b(?:love you|adore you|miss you|hug|cute|sweet|affectionate)\b/i)) return { label: "affectionate", intensity: 4, userMood: "affectionate" };
-  if (mentions(/\b(?:proud|got the job|passed|won|achievement|made it|finished)\b/i)) return { label: "proud", intensity: 4, userMood: "proud" };
+  if (mentions(/\b(?:proud|got the job|passed|won(?!['’]t)|achievement|made it|finished)\b/i)) return { label: "proud", intensity: 4, userMood: "proud" };
   if (mentions(/\b(?:excited|amazing|yay|happy|great news|celebrate|thrilled)\b/i)) return { label: "joyful", intensity: 4, userMood: "uplifted" };
   if (mentions(/\b(?:joke|game|play|fun|lol|haha|tease)\b/i)) return { label: "playful", intensity: 3, userMood: "playful" };
   if (mentions(/\b(?:think|confused|why|how|help me decide|not sure|unsure)\b/i)) return { label: "thoughtful", intensity: 3, userMood: "reflective" };
@@ -89,43 +104,48 @@ export function extractStreamMemories(content: string) {
   return candidates.slice(0, 3);
 }
 
-export async function streamMayaReply(userId: number, message: MayaMessageInput, onDelta: (delta: string) => void) {
-  const response = await invokeLLMStream({ messages: await buildMayaContext(userId, message), maxTokens: 1024 });
+async function runModel(target: LlmTarget | undefined, messages: Message[], maxTokens: number, onDelta: (delta: string) => void) {
+  const response = await invokeLLMStream({ target, messages, maxTokens });
   if (!response.body) throw new Error("Maya's response stream was unavailable.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let reply = "";
-  let finished = false;
   const visible = createTagFilter(onDelta);
-  while (!finished) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split("\n\n");
-    buffer = frames.pop() ?? "";
-    for (const frame of frames) {
-      const data = frame.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
-      if (!data) continue;
-      if (data === "[DONE]") { finished = true; break; }
-      try {
-        const parsed = JSON.parse(data) as { choices?: Array<{ delta?: { content?: string } }> };
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) { reply += delta; visible.push(delta); }
-      } catch {
-        // Ignore non-content keep-alive frames from the upstream provider.
-      }
-    }
-  }
+  const spoken = createThinkFilter((text) => { reply += text; visible.push(text); });
+  await readChatStream(response.body, (text) => spoken.push(text));
+  spoken.end();
   visible.end();
   return reply.trim();
 }
 
+/** Answers with the user's own model when they connected one, and with Maya's built-in AI otherwise. */
+export async function streamMayaReply(userId: number, message: MayaMessageInput, onDelta: (delta: string) => void) {
+  const [{ connection, target }, settings] = await Promise.all([getTarget(userId), getUserSettings(userId)]);
+  const messages = await buildMayaContext(userId, message, settings);
+  if (!target) return runModel(undefined, messages, settings.companion.length === "detailed" ? 2048 : 1024, onDelta);
+  let started = false;
+  try {
+    const reply = await runModel(target, messages, 4096, (delta) => { started = true; onDelta(delta); });
+    if (!reply) throw new AiConnectionError("Your AI model answered with no text. Try again, or choose another model in Settings.");
+    return reply;
+  } catch (error) {
+    // Words already on screen cannot be taken back, so a second model only steps in before the first word.
+    if (!connection.fallback || started) throw error instanceof AiConnectionError ? error : new AiConnectionError("Your AI model stopped before it finished. Please try again.");
+    console.warn("[Maya] The user's own model failed; using the built-in AI.");
+    return runModel(undefined, messages, 1024, onDelta);
+  }
+}
+
+/** Saves Maya's reply with everything that goes with it, and starts learning from the message. */
 export async function finalizeStreamedMayaReply(userId: number, userContent: string, rawReply: string) {
+  const [settings, recentMessages] = await Promise.all([getUserSettings(userId), getRecentMessages(userId, 6)]);
   const emotion = inferStreamEmotion(userContent);
-  const extras = extractMayaExtras(rawReply);
-  const media = emotion.label === "concerned" ? undefined : extras.media;
-  const memoryCandidates = extractStreamMemories(userContent);
+  const distressed = emotion.label === "concerned";
+  const extras = extractMayaExtras(withoutThinking(rawReply));
+  const loss = isAboutLoss(userContent);
+  const media = distressed || loss ? undefined : extras.media;
+  const { reactions } = settings.companion;
+  const reactedLately = recentMessages.filter((entry) => entry.role === "user").slice(1, 3).some((entry) => entry.reactions.length);
+  const reaction = distressed || reactions === "never" ? undefined : loss ? "♥" : extras.reaction ?? (reactions === "often" || !reactedLately ? naturalReaction(userContent) : undefined);
+  const memoryCandidates = settings.learn ? extractStreamMemories(userContent) : [];
   const checkIn = await getDailyCheckInForDate(userId, new Date().toISOString().slice(0, 10));
   await Promise.all([
     saveMood(userId, emotion.userMood, emotion.label, emotion.intensity, checkIn?.id),
@@ -134,69 +154,8 @@ export async function finalizeStreamedMayaReply(userId: number, userContent: str
   ]);
   const feeling = { emotion: emotion.label, emotionIntensity: emotion.intensity };
   const sendMedia = (item: MayaMediaMessage) => createMessage({ userId, role: "maya", kind: "activity", ...item, ...feeling });
-  if (media && !extras.text) return { mayaMessage: await sendMedia(media), reaction: extras.reaction };
+  const learns = settings.learn && !distressed;
+  if (media && !extras.text) return { mayaMessage: await sendMedia(media), reaction, learns };
   const mayaMessage = await createMessage({ userId, role: "maya", kind: "text", content: extras.text || "I’m here with you. Could you say that one more time?", ...feeling });
-  return { mayaMessage, mediaMessage: media ? await sendMedia(media) : undefined, reaction: extras.reaction };
-}
-
-export async function generateMayaReply(userId: number, message: MayaMessageInput): Promise<BrainResult> {
-  const [recentMessages, memories, relationship] = await Promise.all([
-    getRecentMessages(userId, 18),
-    getMemories(userId, 24),
-    getOrCreateRelationship(userId),
-  ]);
-  const memoryContext = memories.length ? memories.map((memory) => `• ${memory.category}: ${memory.detail}`).join("\n") : "No saved memories yet.";
-  const conversationContext = messageHistoryToPrompt(recentMessages) || "This is the first conversation.";
-  const response = await invokeLLM({
-    messages: [
-      { role: "system", content: MAYA_SYSTEM_PROMPT },
-      { role: "user", content: `Relationship context: rapport is ${relationship.rapportScore}/100, preferred tone is ${relationship.preferredTone}, recurring mood is ${relationship.recurringMood ?? "not known"}, last meaningful topic is ${relationship.lastMeaningfulTopic ?? "not known"}. Use it gently, never as leverage.\n\nKnown user memories:\n${memoryContext}\n\nRecent conversation:\n${conversationContext}\n\nUser's newest message: ${message.content}` },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: "maya_companion_response",
-        strict: true,
-        schema: {
-          type: "object",
-          properties: {
-            reply: { type: "string" },
-            emotion: {
-              type: "object",
-              properties: {
-                label: { type: "string", enum: ["joyful", "calm", "curious", "caring", "playful", "concerned", "thoughtful"] },
-                intensity: { type: "integer", minimum: 1, maximum: 5 },
-                userMood: { type: "string" },
-              },
-              required: ["label", "intensity", "userMood"],
-              additionalProperties: false,
-            },
-            memoryCandidates: {
-              type: "array",
-              maxItems: 3,
-              items: {
-                type: "object",
-                properties: { topic: { type: "string" }, detail: { type: "string" }, category: { type: "string" } },
-                required: ["topic", "detail", "category"],
-                additionalProperties: false,
-              },
-            },
-          },
-          required: ["reply", "emotion", "memoryCandidates"],
-          additionalProperties: false,
-        },
-      },
-    },
-  });
-  const rawContent = response.choices?.[0]?.message?.content;
-  const parsed: BrainResult = typeof rawContent === "string" ? JSON.parse(rawContent) : { reply: "I'm here with you. Could you say that one more time?", emotion: { label: "caring", intensity: 3, userMood: "unclear" }, memoryCandidates: [] };
-  // Voice replies are spoken-style text, so a tag copied from the history is only removed.
-  parsed.reply = extractMayaExtras(parsed.reply).text || "I'm here with you. Could you say that one more time?";
-  const checkIn = await getDailyCheckInForDate(userId, new Date().toISOString().slice(0, 10));
-  await Promise.all([
-    saveMood(userId, parsed.emotion.userMood, parsed.emotion.label, parsed.emotion.intensity, checkIn?.id),
-    updateRelationship(userId, { mood: parsed.emotion.userMood, topic: parsed.memoryCandidates[0]?.topic }),
-    ...parsed.memoryCandidates.filter((memory) => memory.detail.trim().length > 2).map((memory) => createMemory(userId, memory.topic, memory.detail, memory.category)),
-  ]);
-  return parsed;
+  return { mayaMessage, mediaMessage: media ? await sendMedia(media) : undefined, reaction, learns };
 }

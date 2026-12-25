@@ -1,4 +1,5 @@
-import { ENV } from "./env";
+import { ENV, isLocalStorageMode } from "./env";
+import { fetchPublicUrl, PrivateAddressError } from "./safeFetch";
 
 export type Role = "system" | "user" | "assistant" | "tool" | "function";
 
@@ -55,7 +56,14 @@ export type ToolChoice =
   | ToolChoiceByName
   | ToolChoiceExplicit;
 
+/** A model the user connected themselves: any service that speaks the chat-completions format. */
+export type LlmTarget = { baseUrl: string; key?: string; model: string; temperature?: number | null };
+
+/** A problem with the user's own AI connection. The message is written for them and safe to show. */
+export class AiConnectionError extends Error {}
+
 export type InvokeParams = {
+  target?: LlmTarget;
   messages: Message[];
   tools?: Tool[];
   toolChoice?: ToolChoice;
@@ -352,7 +360,62 @@ const fetchWithBackoff = async (
     : new Error("LLM request failed after exhausting retries");
 };
 
+const TARGET_TIMEOUT_MS = 180_000;
+
+/** On this computer any address is the user's own business. A hosted server must not be steered into private networks. */
+async function fetchTarget(target: LlmTarget, path: string, init: RequestInit, timeout = TARGET_TIMEOUT_MS): Promise<Response> {
+  const url = `${target.baseUrl}${path}`;
+  const headers = { "content-type": "application/json", ...(target.key ? { authorization: `Bearer ${target.key}` } : {}) };
+  const request = { ...init, headers, signal: AbortSignal.timeout(timeout) };
+  let response: Response;
+  try {
+    response = isLocalStorageMode() ? await fetch(url, { ...request, redirect: "manual" }) : await fetchPublicUrl(url, request);
+  } catch (error) {
+    if (error instanceof PrivateAddressError || (error as { cause?: unknown })?.cause instanceof PrivateAddressError) {
+      throw new AiConnectionError("This server can only reach public https:// addresses. For a model on your own computer, choose “On my own computer” in Settings.");
+    }
+    if (error instanceof Error && error.name === "TimeoutError") throw new AiConnectionError("Your AI model took too long to answer.");
+    throw new AiConnectionError("Your AI model could not be reached. Check the address, and that it is running.");
+  }
+  if (response.ok) return response;
+  const body = await response.text().catch(() => "");
+  let detail = "";
+  try { const { error } = JSON.parse(body); detail = typeof error === "string" ? error : error?.message ?? ""; } catch { /* not JSON */ }
+  const reason = response.status === 401 || response.status === 403 ? "Your AI service refused the API key."
+    : response.status === 429 ? "Your AI service says you have reached its limit. Try again later."
+    : response.status === 404 ? "Your AI service does not know that model or address."
+    : response.status < 400 ? "That address redirects somewhere else. Enter the final address."
+    : `Your AI service answered with an error (${response.status}).`;
+  throw new AiConnectionError(detail && ![401, 403].includes(response.status) ? `${reason} It said: ${detail.slice(0, 160)}` : reason);
+}
+
+/** Only the fields every compatible service understands, so extras never break a user's model. */
+function targetPayload(target: LlmTarget, params: Pick<InvokeParams, "messages" | "maxTokens">, stream: boolean) {
+  const limit = new URL(target.baseUrl).hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens";
+  return JSON.stringify({
+    model: target.model,
+    messages: params.messages.map(normalizeMessage),
+    ...(stream ? { stream: true } : {}),
+    ...(params.maxTokens ? { [limit]: params.maxTokens } : {}),
+    ...(typeof target.temperature === "number" ? { temperature: target.temperature } : {}),
+  });
+}
+
+export async function listTargetModels(target: LlmTarget): Promise<string[]> {
+  const response = await fetchTarget(target, "/models", { method: "GET" }, 15_000);
+  const body = await response.json().catch(() => null) as { data?: Array<{ id?: unknown }> } | null;
+  const models = (body?.data ?? []).map((model) => model.id).filter((id): id is string => typeof id === "string").slice(0, 500);
+  if (!models.length) throw new AiConnectionError("That service did not list any models. You can type the model name instead.");
+  return models.sort((a, b) => a.localeCompare(b));
+}
+
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
+  if (params.target) {
+    const response = await fetchTarget(params.target, "/chat/completions", { method: "POST", body: targetPayload(params.target, params, false) });
+    const result = await response.json().catch(() => null) as InvokeResult | null;
+    if (!result) throw new AiConnectionError("Your AI service did not answer in the expected format.");
+    return result;
+  }
   assertApiKey();
 
   const {
@@ -440,7 +503,8 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 }
 
 /** Opens an OpenAI-compatible server-sent event stream. The caller owns the body reader. */
-export async function invokeLLMStream(params: Pick<InvokeParams, "messages" | "model" | "maxTokens" | "max_tokens">): Promise<Response> {
+export async function invokeLLMStream(params: Pick<InvokeParams, "target" | "messages" | "model" | "maxTokens" | "max_tokens">): Promise<Response> {
+  if (params.target) return fetchTarget(params.target, "/chat/completions", { method: "POST", body: targetPayload(params.target, params, true) });
   assertApiKey();
   const payload: Record<string, unknown> = {
     messages: params.messages.map(normalizeMessage),

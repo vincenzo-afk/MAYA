@@ -1,0 +1,54 @@
+import { DEFAULT_SETTINGS, type MayaSettings } from "@shared/mayaSettings";
+
+type Look = MayaSettings["look"];
+type Rgb = [number, number, number];
+const KEY = "maya-look";
+
+const toRgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
+const toHex = (rgb: Rgb) => `#${rgb.map((part) => Math.round(part).toString(16).padStart(2, "0")).join("")}`;
+const mix = (from: Rgb, to: Rgb, amount: number) => from.map((part, index) => part + (to[index] - part) * amount) as Rgb;
+
+function luminance(rgb: Rgb) {
+  const [r, g, b] = rgb.map((part) => { const value = part / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+export function contrast(a: string, b: string) {
+  const [light, dark] = [luminance(toRgb(a)), luminance(toRgb(b))].sort((x, y) => y - x);
+  return (light + .05) / (dark + .05);
+}
+/** Moves a colour towards black or white in small steps until text in it, or on it, can be read. */
+function readable(hex: string, against: string, towards: Rgb) {
+  let shade = hex;
+  for (let amount = 0; amount <= 1 && contrast(shade, against) < 4.5; amount += .04) shade = toHex(mix(toRgb(hex), towards, amount));
+  return shade;
+}
+
+/** Any colour someone picks stays readable in light and dark mode. */
+export function accentShades(hex: string) {
+  const [black, white]: [Rgb, Rgb] = [[0, 0, 0], [255, 255, 255]];
+  return {
+    light: { accent: readable(hex, "#ffffff", black), tint: toHex(mix(toRgb(hex), white, .9)) },
+    dark: { accent: readable(hex, "#292627", white), fill: readable(hex, "#ffffff", black), tint: toHex(mix(toRgb(hex), [24, 22, 23], .74)) },
+  };
+}
+
+export function applyLook(look: Look) {
+  const root = document.documentElement;
+  Object.assign(root.dataset, { textSize: look.textSize, density: look.density, bubbles: look.bubbles, background: look.background, motion: look.motion });
+  if (look.accent) {
+    const { light, dark } = accentShades(look.accent);
+    root.dataset.ownAccent = "";
+    for (const [name, value] of Object.entries({ "--own-accent": light.accent, "--own-tint": light.tint, "--own-accent-dark": dark.accent, "--own-fill-dark": dark.fill, "--own-tint-dark": dark.tint })) root.style.setProperty(name, value);
+  } else delete root.dataset.ownAccent;
+  // Remembered here as well, so the next visit starts in the right look before the server answers.
+  try { localStorage.setItem(KEY, JSON.stringify(look)); } catch { /* not saved */ }
+}
+
+export function startLook() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Look> | null;
+    if (saved) applyLook({ ...DEFAULT_SETTINGS.look, ...saved });
+  } catch { /* first visit, or storage is blocked */ }
+}
+
+export function forgetLook() { try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } }

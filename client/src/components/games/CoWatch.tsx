@@ -1,6 +1,7 @@
 import { captureFrame, canShareTab, createClipRecorder, shareTab, toDataUrl, type ClipRecorder } from "@/lib/mayaVideoSenses";
 import { youtubeId } from "@/lib/mayaActivityUtils";
 import { followYouTube } from "@/lib/youtubePlayer";
+import { useMayaName } from "@/lib/mayaName";
 import { trpc } from "@/lib/trpc";
 import { Eye, EyeOff, FolderOpen, Loader2, Play, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +21,7 @@ const QUESTIONS = ["What’s happening here?", "What do you think of this?", "Ca
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 export default function CoWatch() {
+  const name = useMayaName();
   const utils = trpc.useUtils();
   const watch = trpc.maya.watchVideo.useMutation();
   const saveSession = trpc.maya.saveYoutubeSession.useMutation();
@@ -103,7 +105,7 @@ export default function CoWatch() {
       untilLook.current = LOOK_EVERY_SECONDS;
     } catch {
       if (current === session.current) { setLines((all) => all.slice(0, -1)); setQuestion(asked); }
-      toast.error("Maya couldn’t answer that just now. Your question is still in the box.");
+      toast.error(`${name} couldn’t answer that just now. Your question is still in the box.`);
     } finally { busy.current = false; setAsking(false); }
   };
 
@@ -164,7 +166,7 @@ export default function CoWatch() {
     const timer = setTimeout(save, 5000);
     followYouTube(iframeRef.current, (code) => { if (active) setProblem(code === 101 || code === 150 ? "The owner of this video doesn’t allow it to play on other sites." : "YouTube couldn’t play this video."); })
       .then((read) => { if (active && read) readClock.current = read; })
-      .catch(() => { if (active) toast.error("YouTube’s player controls didn’t load, so Maya can’t follow the time."); });
+      .catch(() => { if (active) toast.error(`YouTube’s player controls didn’t load, so ${name} can’t follow the time.`); });
     return () => { active = false; clearTimeout(timer); };
   }, [source]);
 
@@ -204,7 +206,7 @@ export default function CoWatch() {
   };
 
   if (!source) return <>
-    <div className="maya-stage-heading"><div><h3>Co-watch</h3><p>Pick something to watch and Maya will follow along.</p></div></div>
+    <div className="maya-stage-heading"><div><h3>Co-watch</h3><p>Pick something to watch and {name} will follow along.</p></div></div>
     <div className="maya-watch-start">
       <form onSubmit={(event) => { event.preventDefault(); openLink(); }}>
         <label htmlFor="maya-watch-link">A YouTube video</label>
@@ -215,11 +217,11 @@ export default function CoWatch() {
         <button className="maya-file-button" onClick={() => fileRef.current?.click()}><FolderOpen size={17}/> Choose a video</button>
         <input ref={fileRef} type="file" accept="video/*" hidden aria-label="Choose a video file" onChange={(event) => { const file = event.target.files?.[0]; if (file) open({ kind: "file", url: URL.createObjectURL(file), name: file.name.replace(/\.[^.]+$/, "") }); }}/>
       </div>
-      <p>To follow the video, Maya uses still frames and short sound clips. They go to Groq, the AI service behind her replies, and Maya doesn’t keep them. Your questions and her answers are saved in your chat.</p>
+      <p>To follow the video, {name} uses still frames and short sound clips. They go to Groq, or pictures to your own AI model if you connected one that sees images, and we don’t keep them. Your questions and her answers are saved in your chat.</p>
     </div>
   </>;
 
-  const status = senses.sees ? senses.hears ? "Maya can see and hear this" : "Maya can see this, but not hear it" : source.kind === "file" ? "Press play and Maya will watch too" : "Maya can’t see this yet";
+  const status = senses.sees ? senses.hears ? `${name} can see and hear this` : `${name} can see this, but not hear it` : source.kind === "file" ? `Press play and ${name} will watch too` : `${name} can’t see this yet`;
   return <div className="maya-watch">
     <div className="maya-watch-screen">
       <div className="maya-youtube-frame">
@@ -230,21 +232,21 @@ export default function CoWatch() {
       {problem && <p className="maya-watch-problem" role="alert">{problem}</p>}
       <div className="maya-watch-bar">
         <span className={senses.sees ? "on" : ""} role="status">{senses.sees ? <Eye size={16}/> : <EyeOff size={16}/>}{status}</span>
-        {senses.sees && <label><input type="checkbox" checked={remarks} onChange={(event) => setRemarks(event.target.checked)}/> Maya can chime in</label>}
+        {senses.sees && <label><input type="checkbox" checked={remarks} onChange={(event) => setRemarks(event.target.checked)}/> {name} can chime in</label>}
         <button onClick={() => open(null)}>Change video</button>
       </div>
       {source.kind === "youtube" && !senses.sees && <div className="maya-watch-share">{canShareTab()
-        ? <><p>YouTube keeps its player closed to other sites. Share this tab, with its sound on, and Maya can watch with you.</p><button className="maya-primary-button" onClick={() => void letMayaWatch()}><Eye size={16}/> Let Maya watch</button></>
-        : <p>This browser can’t share its screen, so Maya only knows the title and the time. Tell her what you see, or open a video from this device and she can watch that.</p>}</div>}
+        ? <><p>YouTube keeps its player closed to other sites. Share this tab, with its sound on, and {name} can watch with you.</p><button className="maya-primary-button" onClick={() => void letMayaWatch()}><Eye size={16}/> Let {name} watch</button></>
+        : <p>This browser can’t share its screen, so {name} only knows the title and the time. Tell her what you see, or open a video from this device and she can watch that.</p>}</div>}
     </div>
     <section className="maya-watch-chat" aria-label="Chat about this video">
       <div className="maya-watch-feed" ref={feedRef} role="log" tabIndex={0} aria-label="Messages about this video">
         {!lines.length && <p className="maya-watch-hint">Ask about anything on screen.</p>}
-        {lines.map((line) => <div key={line.id} className={line.from}><p>{line.text}</p><small>{line.from === "maya" ? "Maya" : "You"} at {clock(line.at)}</small></div>)}
-        {asking && <div className="maya"><p><span className="maya-dots" role="img" aria-label="Maya is replying"><i/><i/><i/></span></p></div>}
+        {lines.map((line) => <div key={line.id} className={line.from}><p>{line.text}</p><small>{line.from === "maya" ? name : "You"} at {clock(line.at)}</small></div>)}
+        {asking && <div className="maya"><p><span className="maya-dots" role="img" aria-label={`${name} is replying`}><i/><i/><i/></span></p></div>}
       </div>
       <div className="maya-watch-chips">{QUESTIONS.map((text) => <button key={text} disabled={asking} onClick={() => void ask(text)}>{text}</button>)}</div>
-      <form className="maya-inline-form" onSubmit={(event) => { event.preventDefault(); void ask(question); }}><input value={question} maxLength={1000} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask Maya about this" aria-label="Ask Maya about this video"/><button type="submit" disabled={asking || !question.trim()} aria-label="Ask">{asking ? <Loader2 className="animate-spin" size={17}/> : <Send size={17}/>}</button></form>
+      <form className="maya-inline-form" onSubmit={(event) => { event.preventDefault(); void ask(question); }}><input value={question} maxLength={1000} onChange={(event) => setQuestion(event.target.value)} placeholder={`Ask ${name} about this`} aria-label={`Ask ${name} about this video`}/><button type="submit" disabled={asking || !question.trim()} aria-label="Ask">{asking ? <Loader2 className="animate-spin" size={17}/> : <Send size={17}/>}</button></form>
     </section>
   </div>;
 }

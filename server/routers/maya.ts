@@ -3,21 +3,31 @@ import { getFileExtension, transcribeAudio } from "../_core/voiceTranscription";
 import { protectedProcedure, router } from "../_core/trpc";
 import { storagePut } from "../storage";
 import {
+  createMemory,
   createMessage,
+  deleteOwn,
+  exportOwn,
   getDailyCheckIns,
+  getKnowledge,
   getMemories,
   getMoodLog,
   getOrCreatePreferences,
   getOrCreateRelationship,
   getRecentMessages,
   openDailyCheckIn,
+  resetRelationship,
   saveGameSession,
+  saveSettingsRow,
   saveYoutubeSession,
   setRelationshipTone,
   toggleMessageReaction,
   updatePreferences,
 } from "../db";
-import { generateMayaReply, inferStreamEmotion } from "../mayaBrain";
+import { getConnection, getTarget, listModels, saveConnection, testConnection } from "../mayaAi";
+import { finalizeStreamedMayaReply, getUserSettings, inferStreamEmotion, streamMayaReply } from "../mayaBrain";
+import { applyLearned, learnFromPast, learningPrompt, pastMessageGroups, removeLooseNodes } from "../mayaKnowledge";
+import { connectionInput, settingsPatch } from "../mayaSettings";
+import { mergeSettings } from "../../shared/mayaSettings";
 import { gifMessage } from "../mayaMedia";
 import { MAYA_GIFS, MAYA_STICKERS, type MayaGif } from "../../shared/mayaMedia";
 import { clockTime, hearVideo, watchWithMaya } from "../mayaWatch";
@@ -37,30 +47,26 @@ export function decodeAudioDataUrl(dataUrl: string) {
 
 export const mayaRouter = router({
   bootstrap: protectedProcedure.query(async ({ ctx }) => {
-    const [messages, preferences, mood, dailyCheckIns, relationship] = await Promise.all([
+    const [messages, preferences, mood, dailyCheckIns, relationship, settings, { connection }] = await Promise.all([
       getRecentMessages(ctx.user.id, 80),
       getOrCreatePreferences(ctx.user.id),
       getMoodLog(ctx.user.id, 12),
       getDailyCheckIns(ctx.user.id, 30),
       getOrCreateRelationship(ctx.user.id),
+      getUserSettings(ctx.user.id),
+      getConnection(ctx.user.id),
     ]);
-    return { messages: messages.reverse(), preferences, mood, dailyCheckIns, relationship };
+    return { messages: messages.reverse(), preferences, mood, dailyCheckIns, relationship, settings, ai: connection };
   }),
 
   sendMessage: protectedProcedure.input(messageInput).mutation(async ({ ctx, input }) => {
     const userMessage = await createMessage({ userId: ctx.user.id, role: "user", ...input });
-    const brain = await generateMayaReply(ctx.user.id, input);
-    const mayaMessage = await createMessage({
-      userId: ctx.user.id,
-      role: "maya",
-      kind: "text",
-      content: brain.reply,
-      emotion: brain.emotion.label,
-      emotionIntensity: brain.emotion.intensity,
-    });
-    return { userMessage, mayaMessage, emotion: brain.emotion };
+    const reply = await streamMayaReply(ctx.user.id, input, () => undefined);
+    const { mayaMessage, mediaMessage } = await finalizeStreamedMayaReply(ctx.user.id, input.content, reply);
+    return { userMessage, mayaMessage, mediaMessage };
   }),
 
+  /** Saves a recording as a message. The client then asks for a reply the same way as for typed text. */
   processVoiceNote: protectedProcedure.input(z.object({
     audioData: z.string().min(32).max(15_000_000),
     fileName: z.string().max(120).default("voice-note.webm"),
@@ -85,16 +91,7 @@ export const mayaRouter = router({
     }
     const transcript = transcriptResult.text.trim();
     const userMessage = await createMessage({ userId: ctx.user.id, role: "user", kind: "voice", content: transcript, mediaUrl: url });
-    const brain = await generateMayaReply(ctx.user.id, { content: transcript, kind: "voice" });
-    const mayaMessage = await createMessage({
-      userId: ctx.user.id,
-      role: "maya",
-      kind: "voice",
-      content: brain.reply,
-      emotion: brain.emotion.label,
-      emotionIntensity: brain.emotion.intensity,
-    });
-    return { userMessage, mayaMessage, transcript, emotion: brain.emotion };
+    return { userMessage, transcript };
   }),
 
   setReaction: protectedProcedure.input(z.object({
@@ -118,6 +115,51 @@ export const mayaRouter = router({
   openDailyCheckIn: protectedProcedure.input(z.object({ checkInDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).mutation(({ ctx, input }) => openDailyCheckIn(ctx.user.id, input.checkInDate)),
 
   preferences: protectedProcedure.query(({ ctx }) => getOrCreatePreferences(ctx.user.id)),
+  updateSettings: protectedProcedure.input(settingsPatch).mutation(async ({ ctx, input }) => {
+    const settings = mergeSettings(await getUserSettings(ctx.user.id), input);
+    await saveSettingsRow(ctx.user.id, { settings });
+    return settings;
+  }),
+  /** The browser shrinks the picture first; null brings Maya's own portrait back. */
+  setPortrait: protectedProcedure.input(z.object({ image: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(400_000).nullable() })).mutation(async ({ ctx, input }) => {
+    const bytes = input.image ? Buffer.from(input.image.slice(input.image.indexOf(",") + 1), "base64") : null;
+    if (bytes && !(bytes[0] === 0xff && bytes[1] === 0xd8)) throw new Error("That picture could not be read.");
+    const displayPhoto = bytes ? (await storagePut(`maya/${ctx.user.id}/portrait/maya.jpg`, bytes, "image/jpeg")).url : null;
+    return updatePreferences(ctx.user.id, { displayPhoto });
+  }),
+
+  saveAi: protectedProcedure.input(connectionInput).mutation(({ ctx, input }) => saveConnection(ctx.user.id, input)),
+  testAi: protectedProcedure.input(connectionInput).mutation(({ ctx, input }) => testConnection(ctx.user.id, input)),
+  aiModels: protectedProcedure.input(connectionInput).mutation(({ ctx, input }) => listModels(ctx.user.id, input)),
+
+  knowledge: protectedProcedure.query(({ ctx }) => getKnowledge(ctx.user.id)),
+  forgetFact: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    await deleteOwn(ctx.user.id, "maya_knowledge_edges", input.id);
+    await removeLooseNodes(ctx.user.id);
+  }),
+  forgetThing: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    await deleteOwn(ctx.user.id, "maya_knowledge_nodes", input.id);
+    await removeLooseNodes(ctx.user.id);
+  }),
+  learnFromPast: protectedProcedure.mutation(async ({ ctx }) => ({ added: await learnFromPast(ctx.user.id) })),
+  /** For a model on the user's own computer: the browser runs these prompts and sends the answers to saveLearned. */
+  learningPrompts: protectedProcedure.input(z.object({ past: z.boolean(), latest: z.string().max(4000).optional() })).mutation(async ({ ctx, input }) => {
+    if (!(await getUserSettings(ctx.user.id)).learn) return [];
+    const groups = input.past ? await pastMessageGroups(ctx.user.id) : input.latest ? [[input.latest]] : [];
+    return (await Promise.all(groups.map((group) => learningPrompt(ctx.user.id, group)))).flatMap((prompt) => prompt ? [prompt] : []);
+  }),
+  saveLearned: protectedProcedure.input(z.object({ raw: z.string().max(40_000) })).mutation(async ({ ctx, input }) => ({ added: await applyLearned(ctx.user.id, input.raw) })),
+
+  addMemory: protectedProcedure.input(z.object({ detail: z.string().trim().min(3).max(300) })).mutation(({ ctx, input }) => createMemory(ctx.user.id, input.detail, input.detail, "note")),
+  forgetMemory: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => deleteOwn(ctx.user.id, "maya_memories", input.id)),
+  clearChat: protectedProcedure.mutation(({ ctx }) => deleteOwn(ctx.user.id, "maya_messages")),
+  forgetEverything: protectedProcedure.mutation(async ({ ctx }) => {
+    await deleteOwn(ctx.user.id, "maya_knowledge_edges");
+    for (const table of ["maya_knowledge_nodes", "maya_memories", "maya_mood_logs", "maya_daily_checkins"] as const) await deleteOwn(ctx.user.id, table);
+    await resetRelationship(ctx.user.id);
+  }),
+  exportData: protectedProcedure.mutation(async ({ ctx }) => ({ exportedAt: new Date().toISOString(), settings: await getUserSettings(ctx.user.id), ...await exportOwn(ctx.user.id) })),
+
   updatePreferences: protectedProcedure.input(z.object({
     theme: z.enum(["violet", "rose", "ocean", "sunset"]).optional(),
     voiceStyle: z.number().int().min(0).max(9).optional(),
@@ -147,8 +189,9 @@ export const mayaRouter = router({
     const { audio, ...moment } = input;
     const clip = audio ? decodeAudioDataUrl(audio) : null;
     const heard = clip ? await hearVideo(clip.bytes, clip.mimeType) : "";
+    const { target, connection } = await getTarget(ctx.user.id);
     if (!input.frame && !input.question) return { heard, seen: "", reply: "", sawFrame: false };
-    const answer = await watchWithMaya({ ...moment, moments: heard ? [...input.moments, { at: input.at, heard }] : input.moments });
+    const answer = await watchWithMaya({ ...moment, moments: heard ? [...input.moments, { at: input.at, heard }] : input.moments }, target && { target, seesImages: connection.seesImages });
     if (input.question) {
       // Questions join the normal conversation so Maya can pick the thread up later.
       const emotion = inferStreamEmotion(input.question);

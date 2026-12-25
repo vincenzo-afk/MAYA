@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("./_core/llm", () => ({ invokeLLM: vi.fn(), invokeLLMStream: vi.fn() }));
+vi.mock("./_core/llm", () => ({ AiConnectionError: class extends Error {}, invokeLLM: vi.fn(), invokeLLMStream: vi.fn() }));
 vi.mock("./db", () => ({
   createMemory: vi.fn(),
   createMessage: vi.fn(),
+  getKnowledge: vi.fn().mockResolvedValue({ available: true, nodes: [], edges: [] }),
+  getSettingsRow: vi.fn().mockResolvedValue(undefined),
   getMemories: vi.fn().mockResolvedValue([]),
   getOrCreateRelationship: vi.fn().mockResolvedValue({ rapportScore: 14, preferredTone: "warm", recurringMood: null, lastMeaningfulTopic: null }),
   getRecentMessages: vi.fn().mockResolvedValue([]),

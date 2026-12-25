@@ -99,4 +99,36 @@ export const mayaYoutubeSessions = pgTable("maya_youtube_sessions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("maya_youtube_user_created_idx").on(table.userId, table.createdAt)]);
 
+/** Everything a user can change about Maya. The AI key is encrypted by server/mayaAi.ts before it is stored. */
+export const mayaSettings = pgTable("maya_settings", {
+  id: integer("id").generatedByDefaultAsIdentity().primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  ai: jsonb("ai").$type<Record<string, unknown>>().notNull().default({}),
+  aiKey: text("ai_key"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("maya_settings_user_unique").on(table.userId)]);
+
+/** The people, places and things in a user's life, joined by maya_knowledge_edges. */
+export const mayaKnowledgeNodes = pgTable("maya_knowledge_nodes", {
+  id: integer("id").generatedByDefaultAsIdentity().primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  nameKey: varchar("name_key", { length: 80 }).notNull(),
+  name: varchar("name", { length: 80 }).notNull(),
+  kind: varchar("kind", { length: 24 }).notNull().default("topic"),
+  note: varchar("note", { length: 240 }),
+  mentions: integer("mentions").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("maya_knowledge_nodes_user_name_unique").on(table.userId, table.nameKey)]);
+
+export const mayaKnowledgeEdges = pgTable("maya_knowledge_edges", {
+  id: integer("id").generatedByDefaultAsIdentity().primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sourceId: integer("source_id").notNull().references(() => mayaKnowledgeNodes.id, { onDelete: "cascade" }),
+  targetId: integer("target_id").notNull().references(() => mayaKnowledgeNodes.id, { onDelete: "cascade" }),
+  relation: varchar("relation", { length: 48 }).notNull(),
+  mentions: integer("mentions").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("maya_knowledge_edges_unique").on(table.userId, table.sourceId, table.targetId, table.relation), index("maya_knowledge_edges_target_idx").on(table.targetId)]);
+
 export type MayaMessage = typeof mayaMessages.$inferSelect;

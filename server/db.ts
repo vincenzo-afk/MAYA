@@ -297,6 +297,96 @@ export async function setRelationshipTone(userId: number, tone: string) {
   return getOrCreateRelationship(userId);
 }
 
+/** Hosted databases gain the newer tables only when their owner runs the migration, so everything else keeps working without them. */
+const isMissingTable = (error: { message: string; code?: string } | null) => Boolean(error && (error.code === "PGRST205" || error.code === "42P01" || /relation .* does not exist|schema cache/i.test(error.message)));
+const NEEDS_UPDATE = "This needs a small database update first. The steps are in the README under “Update a hosted database”.";
+
+export async function getSettingsRow(userId: number) {
+  const { data, error } = await getSupabaseServerClient().from("maya_settings").select("*").eq("user_id", userId).maybeSingle();
+  if (isMissingTable(error)) return undefined;
+  assertResult(data, error, "load your settings");
+  const row = data as SupabaseRow | null;
+  return row ? { settings: asObject(row.settings), ai: asObject(row.ai), aiKey: asNullableString(row.ai_key) } : undefined;
+}
+
+export async function saveSettingsRow(userId: number, input: { settings?: object; ai?: object; aiKey?: string | null }) {
+  const { error } = await getSupabaseServerClient().from("maya_settings").upsert({
+    user_id: userId,
+    ...(input.settings === undefined ? {} : { settings: input.settings }),
+    ...(input.ai === undefined ? {} : { ai: input.ai }),
+    ...(input.aiKey === undefined ? {} : { ai_key: input.aiKey }),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" });
+  if (isMissingTable(error)) throw new Error(NEEDS_UPDATE);
+  assertResult(undefined, error, "save your settings");
+}
+
+export type KnowledgeNode = { id: number; nameKey: string; name: string; kind: string; note: string | null; mentions: number; updatedAt: Date };
+export type KnowledgeEdge = { id: number; sourceId: number; targetId: number; relation: string; mentions: number; updatedAt: Date };
+export type Knowledge = { available: boolean; nodes: KnowledgeNode[]; edges: KnowledgeEdge[] };
+
+const mapNode = (row: SupabaseRow): KnowledgeNode => ({ id: asNumber(row.id), nameKey: asString(row.name_key), name: asString(row.name), kind: asString(row.kind, "topic"), note: asNullableString(row.note), mentions: asNumber(row.mentions), updatedAt: toDate(row.updated_at) });
+const mapEdge = (row: SupabaseRow): KnowledgeEdge => ({ id: asNumber(row.id), sourceId: asNumber(row.source_id), targetId: asNumber(row.target_id), relation: asString(row.relation), mentions: asNumber(row.mentions), updatedAt: toDate(row.updated_at) });
+
+export async function getKnowledge(userId: number): Promise<Knowledge> {
+  const client = getSupabaseServerClient();
+  const load = (table: string) => client.from(table).select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(900);
+  const [nodes, edges] = await Promise.all([load("maya_knowledge_nodes"), load("maya_knowledge_edges")]);
+  if (isMissingTable(nodes.error) || isMissingTable(edges.error)) return { available: false, nodes: [], edges: [] };
+  return {
+    available: true,
+    nodes: assertResult(nodes.data ?? [], nodes.error, "load what Maya knows").map((row) => mapNode(row as SupabaseRow)),
+    edges: assertResult(edges.data ?? [], edges.error, "load what Maya knows").map((row) => mapEdge(row as SupabaseRow)),
+  };
+}
+
+export async function saveKnowledgeNode(userId: number, node: { nameKey: string; name: string; kind: string; note: string | null; mentions: number }) {
+  const { data, error } = await getSupabaseServerClient().from("maya_knowledge_nodes").upsert({
+    user_id: userId, name_key: node.nameKey, name: node.name, kind: node.kind, note: node.note, mentions: node.mentions, updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id,name_key" }).select("*").single();
+  return mapNode(assertResult(data, error, "save what Maya learned") as SupabaseRow);
+}
+
+export async function saveKnowledgeEdge(userId: number, edge: { sourceId: number; targetId: number; relation: string; mentions: number }) {
+  const { error } = await getSupabaseServerClient().from("maya_knowledge_edges").upsert({
+    user_id: userId, source_id: edge.sourceId, target_id: edge.targetId, relation: edge.relation, mentions: edge.mentions, updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id,source_id,target_id,relation" });
+  assertResult(undefined, error, "save what Maya learned");
+}
+
+type OwnedTable = "maya_messages" | "maya_memories" | "maya_mood_logs" | "maya_daily_checkins" | "maya_game_sessions" | "maya_youtube_sessions" | "maya_knowledge_nodes" | "maya_knowledge_edges";
+
+/** Deletes one of the user's records, or all of them when no id is given. */
+export async function deleteOwn(userId: number, table: OwnedTable, id?: number) {
+  const all = getSupabaseServerClient().from(table).delete().eq("user_id", userId);
+  const { error } = await (id === undefined ? all : all.eq("id", id));
+  if (!isMissingTable(error)) assertResult(undefined, error, "delete that");
+}
+
+/** Clears what a conversation left behind on the relationship record, but keeps the tone the user chose. */
+export async function resetRelationship(userId: number) {
+  const { error } = await getSupabaseServerClient().from("maya_relationships").update({ rapport_score: 1, recurring_mood: null, last_meaningful_topic: null, updated_at: new Date().toISOString() }).eq("user_id", userId);
+  assertResult(undefined, error, "reset relationship memory");
+}
+
+export async function exportOwn(userId: number) {
+  const tables = ["maya_messages", "maya_memories", "maya_mood_logs", "maya_daily_checkins", "maya_game_sessions", "maya_youtube_sessions", "maya_knowledge_nodes", "maya_knowledge_edges"] as const;
+  const client = getSupabaseServerClient();
+  const entries = await Promise.all(tables.map(async (table) => {
+    const rows: SupabaseRow[] = [];
+    // Hosted databases return at most 1,000 rows at a time.
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await client.from(table).select("*").eq("user_id", userId).order("id", { ascending: true }).range(from, from + 999);
+      if (isMissingTable(error)) break;
+      const page = assertResult(data ?? [], error, "export your data") as SupabaseRow[];
+      rows.push(...page.map(({ user_id: _owner, ...row }) => row));
+      if (page.length < 1000) break;
+    }
+    return [table.replace("maya_", ""), rows] as const;
+  }));
+  return Object.fromEntries(entries);
+}
+
 export async function saveGameSession(userId: number, gameType: MayaGameType, state: Record<string, unknown>, result?: string) {
   const { error } = await getSupabaseServerClient().from("maya_game_sessions").insert({ user_id: userId, game_type: gameType, state, result: result?.slice(0, 32) ?? null, updated_at: new Date().toISOString() });
   assertResult(undefined, error, "save the activity session");

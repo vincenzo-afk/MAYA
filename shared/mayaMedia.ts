@@ -10,9 +10,29 @@ export const MAYA_GIFS = [
 export type MayaGif = (typeof MAYA_GIFS)[number];
 
 export const MAYA_STICKERS = ["🌷", "🤗", "☕", "🎉", "🌙", "🐣", "💌", "🎧", "🍕", "🧸", "🌸", "🏆"] as const;
-export const MAYA_REACTIONS = ["♥", "😊", "✨", "😂", "🥺"] as const;
+export const MAYA_REACTIONS = ["♥", "😊", "😂", "🎉", "👏", "🔥", "😮", "🥺", "👍", "✨"] as const;
 
 export const gifPath = (id: string) => `/gifs/${id}.webp`;
 export const findGif = (id: string) => MAYA_GIFS.find((gif) => gif.id === id);
 export const isGifMessage = (content: string) => content === "GIF" || content.startsWith("GIF: ");
 export const isStickerMessage = (content: string) => content.startsWith("Sticker: ");
+
+export const MEDIA_TAG = /\[(gif|sticker|react)(?::\s*([^\]\n]{1,24}))?\]/gi;
+const LONGEST_TAG = 36;
+
+/** Passes streamed text on while holding back tags, which can arrive split across several pieces. */
+export function createTagFilter(onText: (text: string) => void) {
+  let held = "";
+  const release = (text: string) => { if (text) onText(text); };
+  return {
+    push(delta: string) {
+      held = (held + delta).replace(MEDIA_TAG, "");
+      const open = held.lastIndexOf("[");
+      const mayBeTag = open >= 0 && held.length - open <= LONGEST_TAG && !held.slice(open).includes("]");
+      const cut = mayBeTag ? open : held.length;
+      release(held.slice(0, cut));
+      held = held.slice(cut);
+    },
+    end() { release(held.replace(MEDIA_TAG, "")); held = ""; },
+  };
+}

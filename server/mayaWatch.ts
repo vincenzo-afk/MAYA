@@ -1,5 +1,6 @@
-import { invokeLLM, type MessageContent } from "./_core/llm";
+import { invokeLLM, type LlmTarget, type MessageContent } from "./_core/llm";
 import { getFileExtension, transcribeAudio, type WhisperSegment } from "./_core/voiceTranscription";
+import { withoutThinking } from "../shared/mayaSettings";
 import { MAYA_STREAM_SYSTEM_PROMPT } from "./mayaBrain";
 
 /** The only Groq model on offer that accepts images. */
@@ -59,34 +60,39 @@ export function watchPrompt(input: WatchInput) {
 
 export function parseWatchReply(raw: unknown) {
   if (typeof raw !== "string") throw new Error("Maya's reply was empty.");
-  const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { seen?: unknown; reply?: unknown };
+  const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { seen?: unknown; reply?: unknown };
   const reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
   if (!reply) throw new Error("Maya's reply was empty.");
   return { seen: typeof parsed.seen === "string" ? parsed.seen.trim().slice(0, 400) : "", reply: reply.slice(0, 2000) };
 }
 
-async function ask(input: WatchInput) {
+async function ask(input: WatchInput, target?: LlmTarget) {
   const text = watchPrompt(input);
   const content: MessageContent[] = [{ type: "text", text }];
   if (input.frame) content.push({ type: "image_url", image_url: { url: input.frame } });
   const response = await invokeLLM({
     messages: [{ role: "system", content: `${MAYA_STREAM_SYSTEM_PROMPT.replace(/ Output only Maya's reply[\s\S]*$/, "")}\n\n${WATCH_RULES}` }, { role: "user", content }],
+    target,
     ...(input.frame ? { model: GROQ_VISION_MODEL, reasoningEffort: "none" as const } : { reasoningEffort: "low" as const }),
     response_format: { type: "json_object" },
     maxTokens: 900,
     maxRetries: 1,
   });
-  return parseWatchReply(response.choices?.[0]?.message?.content);
+  const answer = response.choices?.[0]?.message?.content;
+  if (!target || typeof answer !== "string") return parseWatchReply(answer);
+  // A user's own model may answer in plain words instead of JSON.
+  const words = withoutThinking(answer);
+  try { return parseWatchReply(words); } catch { return parseWatchReply(JSON.stringify({ seen: "", reply: words })); }
 }
 
 /** Answers about the current moment. When the image model is busy or over its limit, Maya answers from the notes. */
-export async function watchWithMaya(input: WatchInput): Promise<{ seen: string; reply: string; sawFrame: boolean }> {
+export async function watchWithMaya(input: WatchInput, own?: { target: LlmTarget; seesImages: boolean }): Promise<{ seen: string; reply: string; sawFrame: boolean }> {
   if (input.frame) {
-    try { return { ...await ask(input), sawFrame: true }; }
+    try { return { ...await ask(input, own?.seesImages ? own.target : undefined), sawFrame: true }; }
     catch (error) {
       console.warn("[Maya] Could not look at the video frame:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
       if (!input.question) throw error;
     }
   }
-  return { ...await ask({ ...input, frame: undefined }), seen: "", sawFrame: false };
+  return { ...await ask({ ...input, frame: undefined }, own?.target), seen: "", sawFrame: false };
 }

@@ -7,13 +7,10 @@ import { registerEmailAuthRoutes } from "./emailAuth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { sdk } from "./sdk";
 import { serveStatic, setupVite } from "./vite";
 import { isLocalStorageMode } from "../localStore";
 import { getSupabaseServerClient } from "../supabaseConfig";
-import { HttpError } from "@shared/_core/errors";
-import { createMessage, getOwnUserMessage, toggleMessageReaction } from "../db";
-import { finalizeStreamedMayaReply, streamMayaReply } from "../mayaBrain";
+import { registerMayaStream } from "../mayaStream";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -44,46 +41,7 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);
   registerEmailAuthRoutes(app);
-  app.post("/api/maya/stream", async (req, res) => {
-    let finished = false;
-    const send = (event: string, payload: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-    res.on("close", () => { finished = true; });
-    try {
-      const user = await sdk.authenticateRequest(req);
-      const content = typeof req.body?.content === "string" ? req.body.content.trim() : "";
-      if (!content || content.length > 4000) {
-        res.status(400).json({ error: "Message content must be between 1 and 4,000 characters." });
-        return;
-      }
-      res.status(200).set({
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      });
-      res.flushHeaders();
-      // A retry reuses the message saved by the failed attempt instead of storing it twice.
-      const retryMessageId = Number(req.body?.retryMessageId);
-      const saved = Number.isSafeInteger(retryMessageId) && retryMessageId > 0 ? await getOwnUserMessage(user.id, retryMessageId) : undefined;
-      const userMessage = saved?.content === content ? saved : await createMessage({ userId: user.id, role: "user", kind: "text", content });
-      if (!userMessage) throw new Error("The message was not saved.");
-      send("user", userMessage);
-      const reply = await streamMayaReply(user.id, { content, kind: "text" }, (delta) => {
-        if (!finished) send("delta", { delta });
-      });
-      const { mayaMessage, mediaMessage, reaction } = await finalizeStreamedMayaReply(user.id, content, reply);
-      const alreadyReacted = reaction && userMessage.reactions?.includes(reaction);
-      const reactions = reaction && !alreadyReacted ? await toggleMessageReaction(user.id, userMessage.id, reaction) : undefined;
-      if (!finished) send("done", { mayaMessage, mediaMessage, reactions, userMessageId: userMessage.id });
-    } catch (error) {
-      const expected = error instanceof HttpError;
-      if (!expected) console.error("[MayaStream] failed:", error);
-      const message = expected ? error.message : "Maya could not reply just now. Please try again.";
-      if (res.headersSent) send("error", { message }); else res.status(expected ? error.statusCode : 500).json({ error: message });
-    } finally {
-      if (!res.writableEnded) res.end();
-    }
-  });
+  registerMayaStream(app);
   // tRPC API
   app.use(
     "/api/trpc",

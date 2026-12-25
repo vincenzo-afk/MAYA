@@ -1,0 +1,17 @@
+export const RIDDLES: Array<{ q: string; a: string; accept: RegExp }> = [
+  { q: "I have cities, but no houses; forests, but no trees; and water, but no fish. What am I?", a: "A map.", accept: /\b(?:map|atlas|globe)\b/ },
+  { q: "What can fill a room but takes up no space?", a: "Light.", accept: /\blight\b/ },
+  { q: "The more you take, the more you leave behind. What are they?", a: "Footsteps.", accept: /\bfoot ?(?:steps?|prints?)\b/ },
+  { q: "What has hands but cannot clap?", a: "A clock.", accept: /\b(?:clock|watch)\b/ },
+  { q: "What gets wetter the more it dries?", a: "A towel.", accept: /\btowel\b/ },
+  { q: "What has a neck but no head?", a: "A bottle.", accept: /\bbottle\b/ },
+  { q: "What goes up but never comes down?", a: "Your age.", accept: /\bage\b/ },
+  { q: "What has many teeth but cannot bite?", a: "A comb.", accept: /\b(?:comb|zip|zipper|saw)\b/ },
+  { q: "What can you catch but never throw?", a: "A cold.", accept: /\bcold\b/ },
+  { q: "What belongs to you, but other people use it more than you do?", a: "Your name.", accept: /\bname\b/ },
+  { q: "What has one eye but cannot see?", a: "A needle.", accept: /\bneedle\b/ },
+  { q: "What travels around the world but stays in one corner?", a: "A stamp.", accept: /\bstamp\b/ },
+  { q: "What breaks the moment you say its name?", a: "Silence.", accept: /\bsilence\b/ },
+  { q: "What has keys but opens no locks?", a: "A piano.", accept: /\b(?:piano|keyboard)\b/ },
+  { q: "I follow you all day in the sun, and leave when it gets dark. What am I?", a: "Your shadow.", accept: /\bshadow\b/ },
+];

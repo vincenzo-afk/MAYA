@@ -3,10 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-/** Local mode keeps every record and recording on this computer. It is opt-in because it skips email verification. */
-export function isLocalStorageMode(env: NodeJS.ProcessEnv = process.env) {
-  return env.MAYA_STORAGE?.trim().toLowerCase() === "local";
-}
+export { isLocalStorageMode } from "./_core/env";
 
 function dataDir() {
   return path.resolve(process.env.MAYA_DATA_DIR?.trim() || ".maya-data");
@@ -57,7 +54,7 @@ async function runRestRequest(database: PGlite, url: URL, init: RequestInit) {
     params.push(value !== null && typeof value === "object" ? JSON.stringify(value) : value);
     return `$${params.length}`;
   };
-  const body = method === "GET" ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
+  const body = method === "GET" || method === "DELETE" ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
   const columns = Object.keys(body);
   const values = columns.map((column) => bind(body[column]));
 
@@ -72,7 +69,7 @@ async function runRestRequest(database: PGlite, url: URL, init: RequestInit) {
       // The id breaks ties so messages saved in the same instant keep their order.
       const order = direction === "desc" ? "DESC" : "ASC";
       suffix = ` ORDER BY ${quote(column)} ${order}, "id" ${order}${suffix}`;
-    } else if (name === "limit") suffix += ` LIMIT ${Number.parseInt(value, 10)}`;
+    } else if (name === "limit" || name === "offset") suffix += ` ${name.toUpperCase()} ${Number.parseInt(value, 10)}`;
     else if (value.startsWith("eq.")) filters.push(`${quote(name)}::text = ${bind(value.slice(3))}`);
     else throw new Error(`Unsupported filter: ${name}=${value}`);
   });
@@ -86,6 +83,8 @@ async function runRestRequest(database: PGlite, url: URL, init: RequestInit) {
     sql = `INSERT INTO ${table} (${columns.map(quote).join(", ")}) VALUES (${values.join(", ")})${conflict ? ` ON CONFLICT (${conflict.split(",").map(quote).join(", ")}) DO ${action}` : ""} RETURNING *`;
   } else if (method === "PATCH" && filters.length) {
     sql = `UPDATE ${table} SET ${columns.map((column, index) => `${quote(column)} = ${values[index]}`).join(", ")}${where} RETURNING *`;
+  } else if (method === "DELETE" && filters.length) {
+    sql = `DELETE FROM ${table}${where} RETURNING *`;
   } else throw new Error(`Unsupported database request: ${method}`);
 
   const { rows } = await database.query(sql, params);

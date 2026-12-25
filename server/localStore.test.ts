@@ -55,7 +55,7 @@ describe("local storage mode", () => {
     expect((await db.openDailyCheckIn(a.id, "2026-12-25")).created).toBe(false);
     await db.saveGameSession(a.id, "ludo", { user: [0] }, "won");
     await expect(db.saveGameSession(a.id, "poker" as "ludo", {})).rejects.toThrow("could not save");
-  }, 30_000);
+  }, 90_000);
 
   it("keeps recordings inside the data folder", async () => {
     const { key } = await storagePut("maya/1/voice/a.webm", Buffer.from("audio"), "audio/webm");

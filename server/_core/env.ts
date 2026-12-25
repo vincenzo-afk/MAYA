@@ -1,3 +1,8 @@
+/** Local mode keeps every record and recording on this computer. It is opt-in because it skips email verification. */
+export function isLocalStorageMode(env: NodeJS.ProcessEnv = process.env) {
+  return env.MAYA_STORAGE?.trim().toLowerCase() === "local";
+}
+
 export const ENV = {
   cookieSecret: process.env.JWT_SECRET ?? "",
   databaseUrl: process.env.DATABASE_URL ?? "",

@@ -14,15 +14,15 @@ const dbMocks = vi.hoisted(() => ({
   setRelationshipTone: vi.fn(),
   toggleMessageReaction: vi.fn(),
   updatePreferences: vi.fn(),
+  getSettingsRow: vi.fn(),
+  saveSettingsRow: vi.fn(),
 }));
 
 vi.mock("./db", () => dbMocks);
-vi.mock("./mayaBrain", async (importOriginal) => ({ ...await importOriginal<typeof import("./mayaBrain")>(), generateMayaReply: vi.fn() }));
 vi.mock("./_core/voiceTranscription", async (importOriginal) => ({ ...await importOriginal<typeof import("./_core/voiceTranscription")>(), transcribeAudio: vi.fn() }));
 vi.mock("./storage", () => ({ storagePut: vi.fn(async (key: string) => ({ key, url: `/manus-storage/${key}` })) }));
 
 import { transcribeAudio } from "./_core/voiceTranscription";
-import { generateMayaReply } from "./mayaBrain";
 import { appRouter } from "./routers";
 import { decodeAudioDataUrl } from "./routers/maya";
 import type { TrpcContext } from "./_core/context";
@@ -66,7 +66,6 @@ describe("Maya protected companion APIs", () => {
     ["audio/mp4", "audio/mp4", "note.m4a"],
   ])("accepts a voice note recorded as %s", async (recorded, mimeType, fileName) => {
     vi.mocked(transcribeAudio).mockResolvedValue({ task: "transcribe", language: "en", duration: 1, text: " hello ", segments: [] });
-    vi.mocked(generateMayaReply).mockResolvedValue({ reply: "Hi!", emotion: { label: "calm", intensity: 2, userMood: "steady" }, memoryCandidates: [] });
     dbMocks.createMessage.mockImplementation(async (message) => message);
 
     const result = await caller().maya.processVoiceNote({ audioData: `data:${recorded};base64,${"QUJD".repeat(12)}`, fileName: "note.webm" });
