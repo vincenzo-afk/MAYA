@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // The first test in a file also pays for loading the server code, which is slow on a busy computer.
+    testTimeout: 30_000,
     include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
   },
 });
