@@ -205,15 +205,16 @@ She reacts when a message calls for it, such as good news, a joke, or a loss. **
 
 ### Settings
 
-The Settings button (**More options** on a phone) has six sections:
+The Settings button (**More options** on a phone) has seven sections:
 
 | Section         | What it changes                                                                                                             |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Look            | Light or dark, theme and message colours, font, text size, message shape, background or your own photo, width, spacing, and movement. |
-| Personality     | Name, pronouns, picture, role, humour, honesty, questions, topics to avoid, what she knows about you, reply length, language, and emojis. |
-| Chat and voice  | Voice, speaker, speed, pitch, call language, reading aloud, the Enter key, times and clock, reply sound, chat starters, game level and pace, and celebrations. |
+| Look            | Light, dark, or dark at night by the clock, ready-made looks, theme and message colours, font, text size, message and picture shape, background or your own photo and its strength, width, spacing, and movement. |
+| Personality     | Up to eight saved personalities to switch between, name, pronouns, picture, role, humour, honesty, questions, topics to avoid, what she knows about you, reply length, language, and emojis. |
+| Chat and voice  | Voice, speaker, speed, pitch, call language, hands-free calls, reading aloud, the Enter key, times and clock, reply sound, hiding the chat when you look away, quick replies, your own reactions, greeting, chat starters, and the side menu. |
+| Games           | How well and how fast she plays, board colours, and celebrations.                                                           |
 | AI model        | Which AI writes the replies.                                                                                               |
-| Memory and data | Learning, the knowledge map, memories, a download of your data, saving, loading or resetting settings, clearing the chat, and forgetting everything. |
+| Memory and data | Learning, how much of the recent chat she reads again, the knowledge map, memories, a download of your data, saving, loading or resetting settings, clearing the chat, and forgetting everything. |
 | Account         | Signing out, plus the journal and check-in on phones.                                                                      |
 
 ### Use your own AI model

@@ -1,13 +1,14 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
-import { accentShades, contrast, textOn } from "../client/src/lib/mayaDisplay";
+import { accentShades, contrast, LOOK_PRESETS, matchesLook, textOn } from "../client/src/lib/mayaDisplay";
 import { connectFourDrop, connectFourResult, createConnectFourBoard, createLudoState } from "../client/src/lib/mayaExpandedGameUtils";
 import { mayaChessMove, mayaConnectFourMove, mayaDice, mayaLudoToken, mayaTicTacToeMove } from "../client/src/lib/mayaGameEngine";
 import { layoutGraph } from "../client/src/lib/mayaGraph";
 import { RIDDLES } from "../client/src/lib/mayaRiddles";
 import { ticTacToeResult, type TicTacToeCell } from "../client/src/lib/mayaActivityUtils";
-import { DEFAULT_SETTINGS, mergeSettings } from "../shared/mayaSettings";
-import { describePreferences } from "./mayaBrain";
+import { DEFAULT_SETTINGS, isCharacterInUse, mergeSettings, parseLines, parseReactions, toCharacter } from "../shared/mayaSettings";
+import { MAYA_REACTIONS } from "../shared/mayaMedia";
+import { describePreferences, withinRecall } from "./mayaBrain";
 import { isAboutLoss, naturalReaction, mediaGuidance } from "./mayaMedia";
 import { readSettings, settingsPatch } from "./mayaSettings";
 
@@ -46,6 +47,41 @@ describe("saved settings", () => {
     for (const bad of ["https://evil.example/x.jpg", '/manus-storage/maya/7/wallpaper/a.jpg"),url(x', "/manus-storage/maya/7/wallpaper/../../8/voice/a.jpg"]) expect(wallpaper(bad)).toBe(false);
     expect(settingsPatch.safeParse({ chat: { starters: ["Hi", ""] } }).success).toBe(false);
     expect(readSettings({ chat: { starters: ["Hi"] } }).chat.starters).toEqual(["Hi"]);
+  });
+
+  it("saves personalities whole, without what the user wrote about themselves", () => {
+    const tara = toCharacter({ ...DEFAULT_SETTINGS.companion, name: "Tara", role: "coach", aboutMe: "I study design", callMe: "Ash" });
+    expect(tara).not.toHaveProperty("aboutMe");
+    const saved = mergeSettings(DEFAULT_SETTINGS, { characters: [tara] });
+    expect(readSettings(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const switched = mergeSettings(mergeSettings(saved, { companion: { callMe: "Ash" } }), { companion: tara });
+    expect(switched.companion).toMatchObject({ name: "Tara", role: "coach", callMe: "Ash" });
+    expect(isCharacterInUse(tara, switched.companion)).toBe(true);
+    expect(isCharacterInUse(tara, saved.companion)).toBe(false);
+    expect(settingsPatch.safeParse({ characters: [tara, tara] }).success).toBe(false);
+    expect(settingsPatch.safeParse({ characters: [{ ...tara, name: "<b>" }] }).success).toBe(false);
+  });
+
+  it("picks emojis and lines out of whatever was typed", () => {
+    expect(parseReactions("🔥 ok 👍🏽,🔥 1 <b> 🇮🇳")).toEqual(["🔥", "👍🏽", "🇮🇳"]);
+    expect(settingsPatch.safeParse({ chat: { reactions: [...MAYA_REACTIONS] } }).success).toBe(true);
+    for (const bad of ["ok", "🔥ab", "🔥".repeat(9), ""]) expect(settingsPatch.safeParse({ chat: { reactions: [bad] } }).success).toBe(false);
+    expect(parseLines(" Hi \n\nHi\nBye", 2, 6)).toEqual(["Hi", "By"]);
+  });
+
+  it("reads back more of the chat only while it fits", () => {
+    const chat = (count: number, length: number) => Array.from({ length: count }, () => ({ content: "a".repeat(length) }));
+    expect(withinRecall(chat(40, 50))).toHaveLength(40);
+    expect(withinRecall(chat(18, 4000))).toHaveLength(18);
+    expect(withinRecall(chat(40, 4000))).toHaveLength(20);
+  });
+
+  it("offers ready-made looks that the server accepts and that differ", () => {
+    for (const entry of LOOK_PRESETS) {
+      expect(settingsPatch.safeParse({ look: entry.look }).success).toBe(true);
+      const look = mergeSettings(DEFAULT_SETTINGS, { look: entry.look }).look;
+      expect(LOOK_PRESETS.filter((other) => matchesLook(look, other.look))).toEqual([entry]);
+    }
   });
 
   it.each(["#ffffff", "#000000", "#777777", "#767676", "#b4235a", "#8a8a00"])("puts readable text on a %s message", (hex) => expect(contrast(hex, textOn(hex))).toBeGreaterThanOrEqual(4.5));

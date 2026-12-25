@@ -1,14 +1,18 @@
 import { useSyncExternalStore } from "react";
 
-export type Appearance = "system" | "light" | "dark";
+export type Appearance = "system" | "light" | "dark" | "time";
 const KEY = "maya-appearance";
 const listeners = new Set<() => void>();
 
 export function parseAppearance(value: string | null | undefined): Appearance {
-  return value === "light" || value === "dark" ? value : "system";
+  return value === "light" || value === "dark" || value === "time" ? value : "system";
 }
 
-export function resolveAppearance(appearance: Appearance, systemIsDark: boolean): "light" | "dark" {
+/** "By time" is dark from 7 in the evening until 7 in the morning. */
+const isNight = (hour: number) => hour >= 19 || hour < 7;
+
+export function resolveAppearance(appearance: Appearance, systemIsDark: boolean, hour = new Date().getHours()): "light" | "dark" {
+  if (appearance === "time") return isNight(hour) ? "dark" : "light";
   return appearance === "system" ? (systemIsDark ? "dark" : "light") : appearance;
 }
 
@@ -35,6 +39,7 @@ export function setAppearance(next: Appearance) {
 
 export function startAppearance() {
   systemDark().addEventListener("change", apply);
+  setInterval(() => { if (current === "time" && document.documentElement.dataset.mode !== resolved()) apply(); }, 30_000);
   apply();
 }
 

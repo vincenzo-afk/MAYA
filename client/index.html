@@ -18,7 +18,8 @@
       (function () {
         var saved = null;
         try { saved = localStorage.getItem("maya-appearance"); } catch (e) {}
-        var dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var hour = new Date().getHours();
+        var dark = saved === "dark" || (saved === "time" ? hour >= 19 || hour < 7 : saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.mode = dark ? "dark" : "light";
       })();
     </script>

@@ -61,18 +61,28 @@ export function describePreferences({ companion }: Pick<MayaSettings, "companion
   return lines.length ? `\n\nThe user chose these preferences in Settings. Follow them wherever they do not conflict with the rules above:\n${lines.map((entry) => `- ${entry}`).join("\n")}` : "";
 }
 
+/** How many recent messages are read again before each reply. */
+const RECALL = { short: 6, normal: 18, long: 40 };
+/** Beyond the usual number, older messages only come along while they fit, so a long memory cannot outgrow the model. */
+export function withinRecall<T extends { content: string }>(newestFirst: T[]): T[] {
+  let size = 0;
+  const end = newestFirst.findIndex((message, index) => index >= RECALL.normal && (size += message.content.length) > 8000);
+  return end < 0 ? newestFirst : newestFirst.slice(0, end);
+}
+
 function messageHistoryToPrompt(messages: Awaited<ReturnType<typeof getRecentMessages>>, name: string) {
   return messages.reverse().map((message) => `${message.role === "maya" ? name : "User"}: ${describeForPrompt(message.content)}`).join("\n");
 }
 
 export async function buildMayaContext(userId: number, message: MayaMessageInput, settings: MayaSettings): Promise<Message[]> {
   const { name, pictures, reactions } = settings.companion;
-  const [recentMessages, memories, relationship, knowledge] = await Promise.all([
-    getRecentMessages(userId, 18),
+  const [history, memories, relationship, knowledge] = await Promise.all([
+    getRecentMessages(userId, RECALL[settings.chat.recall]),
     getMemories(userId, 24),
     getOrCreateRelationship(userId),
     getKnowledge(userId),
   ]);
+  const recentMessages = withinRecall(history);
   const facts = describeFacts(knowledge, relevantFacts(knowledge, message.content, recentMessages.slice(0, 6).map((entry) => entry.content).join("\n")));
   const reacted = recentMessages.find((entry) => entry.role === "maya" && entry.reactions.length);
   const memoryContext = memories.length ? memories.map((memory) => `• ${memory.category}: ${memory.detail}`).join("\n") : "No saved memories yet.";

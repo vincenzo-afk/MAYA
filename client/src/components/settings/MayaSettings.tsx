@@ -1,24 +1,28 @@
-import { ChevronRight, Database, FolderOpen, Heart, ImagePlus, Lightbulb, LogOut, MessageCircle, MessageCircleHeart, Palette, Save, Sparkles, UserRound, Volume2, Waves, type LucideIcon } from "lucide-react";
+import { ChevronRight, Database, FolderOpen, Gamepad2, Heart, ImagePlus, Lightbulb, LogOut, MessageCircle, MessageCircleHeart, Palette, Save, Sparkles, UserRound, Volume2, Waves, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MayaDialog } from "@/components/MayaDialog";
 import { setAppearance, useAppearance, type Appearance } from "@/lib/mayaAppearance";
 import { MAYA_VOICE_STYLES } from "@/lib/mayaChatUtils";
+import { LOOK_PRESETS, matchesLook, type LookPreset } from "@/lib/mayaDisplay";
 import { trpc } from "@/lib/trpc";
-import { DEFAULT_STARTERS, type AiConnection, type MayaSettings as Settings, type SettingsPatch } from "@shared/mayaSettings";
+import { MAYA_REACTIONS } from "@shared/mayaMedia";
+import { DEFAULT_STARTERS, isCharacterInUse, MAX_CHARACTERS, parseLines, parseReactions, toCharacter, type AiConnection, type Character, type MayaSettings as Settings, type MenuItem, type SettingsPatch } from "@shared/mayaSettings";
 import { AiSettings } from "./AiSettings";
 import { playReplySound } from "@/lib/mayaSound";
 import { Choice, DangerButton, Section, Slider, TextField, Toggle } from "./controls";
 
 export type ThemeName = "violet" | "rose" | "ocean" | "sunset";
-export type SettingsTab = "look" | "companion" | "chat" | "ai" | "data" | "account";
+export type SettingsTab = "look" | "companion" | "chat" | "games" | "ai" | "data" | "account";
 const THEMES: Array<{ theme: ThemeName; label: string }> = [{ theme: "violet", label: "Berry" }, { theme: "rose", label: "Coral" }, { theme: "ocean", label: "Ink" }, { theme: "sunset", label: "Amber" }];
 const MORE_COLOURS = [["#6d2e5b", "Plum"], ["#a63d57", "Rosewood"], ["#8a5a44", "Cocoa"]] as const;
-const TABS: Array<[SettingsTab, string, LucideIcon]> = [["look", "Look", Palette], ["companion", "Personality", Sparkles], ["chat", "Chat and voice", MessageCircle], ["ai", "AI model", Lightbulb], ["data", "Memory and data", Database], ["account", "Account", UserRound]];
+const TABS: Array<[SettingsTab, string, LucideIcon]> = [["look", "Look", Palette], ["companion", "Personality", Sparkles], ["chat", "Chat and voice", MessageCircle], ["games", "Games", Gamepad2], ["ai", "AI model", Lightbulb], ["data", "Memory and data", Database], ["account", "Account", UserRound]];
 const FREQUENCY = [["never", "Never"], ["sometimes", "Sometimes"], ["often", "Often"]] as const;
 
 const FONTS = [["figtree", "Rounded"], ["system", "Device font"], ["serif", "Bookish"], ["clear", "Easy to read"], ["mono", "Typewriter"]] as const;
 const ROLES = [["friend", "Friend"], ["coach", "Coach"], ["listener", "Listener"], ["study", "Study buddy"], ["creative", "Creative partner"]] as const;
+
+const MENU: Array<[MenuItem, string]> = [["memories", "Memories"], ["knowledge", "Knowledge map"], ["mood", "Mood journal"], ["checkIn", "Daily check-in"], ["connection", "Connection"], ["games", "Games and co-watch"]];
 
 function saveFile(data: unknown, name: string) {
   const link = document.createElement("a");
@@ -74,6 +78,20 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
   const fileRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const { companion, look, chat, voice, games } = settings;
+  // The Undo button outlives this render, and even this dialog.
+  const latestChange = useRef(onChange);
+  latestChange.current = onChange;
+  const changeWithUndo = (patch: SettingsPatch, back: SettingsPatch, message: string) => { onChange(patch); toast.success(message, { action: { label: "Undo", onClick: () => latestChange.current(back) } }); };
+  const switchCharacter = (character: Character) => changeWithUndo({ companion: character }, { companion: toCharacter(companion) }, `${character.name} is here.`);
+  const savedCharacter = settings.characters.find((entry) => entry.name === companion.name);
+  const saveCharacter = () => { const current = toCharacter(companion); onChange({ characters: savedCharacter ? settings.characters.map((entry) => entry === savedCharacter ? current : entry) : [...settings.characters, current] }); };
+  const isPreset = (entry: LookPreset) => matchesLook(look, entry.look) && (entry.look.accent !== null || theme === "violet");
+  const choosePreset = (entry: LookPreset) => {
+    const before = Object.fromEntries(Object.keys(entry.look).map((key) => [key, look[key as keyof Settings["look"]]]));
+    if (entry.look.accent === null) onTheme("violet");
+    onChange({ look: entry.look });
+    toast.success(`${entry.label} is on.`, { action: { label: "Undo", onClick: () => { onTheme(theme); latestChange.current({ look: before }); } } });
+  };
   const fail = (error: { message: string }) => toast.error(error.message || "That could not be saved.");
   useEffect(() => { navRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }); }, [tab]);
 
@@ -107,7 +125,8 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
     <nav ref={navRef} aria-label="Settings sections">{TABS.map(([key, label, Icon]) => <button key={key} aria-current={tab === key} onClick={() => setTab(key)}><Icon size={17}/>{label}</button>)}</nav>
     <div className="maya-settings-body" key={tab}>
       {tab === "look" && <>
-        <Choice title="Appearance" value={appearance} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]] as const satisfies ReadonlyArray<readonly [Appearance, string]>} onChange={setAppearance}/>
+        <Choice title="Appearance" value={appearance} options={[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"], ["time", "By time"]] as const satisfies ReadonlyArray<readonly [Appearance, string]>} onChange={setAppearance} hint={appearance === "time" ? "Dark from 7 in the evening until 7 in the morning." : undefined}/>
+        <Section title="Ready-made looks"><div className="maya-chips" role="group" aria-label="Ready-made looks">{LOOK_PRESETS.map((entry) => { const selected = isPreset(entry); return <button key={entry.label} aria-pressed={selected} onClick={() => { if (!selected) choosePreset(entry); }}><i style={{ background: entry.look.accent ?? "#b4235a" }}/>{entry.label}</button>; })}</div></Section>
         <Section title="Colour"><div className="maya-theme-swatches">{THEMES.map((entry) => { const selected = !look.accent && theme === entry.theme; return <button key={entry.theme} className={`theme-${entry.theme} ${selected ? "selected" : ""}`} onClick={() => { if (look.accent) onChange({ look: { accent: null } }); onTheme(entry.theme); }} aria-label={`${entry.label} theme`} aria-pressed={selected}><i/>{entry.label}</button>; })}{MORE_COLOURS.map(([hex, label]) => <button key={hex} className={look.accent === hex ? "selected" : ""} onClick={() => onChange({ look: { accent: hex } })} aria-label={`${label} theme`} aria-pressed={look.accent === hex}><i style={{ background: hex }}/>{label}</button>)}<OwnColour value={look.accent} selected={Boolean(look.accent) && !MORE_COLOURS.some(([hex]) => hex === look.accent)} onSave={(accent) => onChange({ look: { accent } })}/></div></Section>
         <BubbleColour title="Your messages" usual="var(--fill)" value={look.userBubble} onSave={(userBubble) => onChange({ look: { userBubble } })}/>
         <BubbleColour title={`${companion.name}’s messages`} usual="var(--hover)" value={look.mayaBubble} onSave={(mayaBubble) => onChange({ look: { mayaBubble } })}/>
@@ -116,12 +135,18 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <Choice title="Message shape" value={look.bubbles} options={[["round", "Round"], ["soft", "Soft"], ["square", "Square"]]} onChange={(bubbles) => onChange({ look: { bubbles } })}/>
         <Choice title="Chat background" value={look.background} options={[["plain", "Plain"], ["tint", "Tinted"], ["dots", "Dots"]]} onChange={(background) => onChange({ look: { background } })}/>
         <Section title="Chat wallpaper"><div className="maya-field-row"><button className="maya-text-button" disabled={wallpaper.isPending} onClick={() => wallpaperRef.current?.click()}><ImagePlus size={16}/>{wallpaper.isPending ? "Saving…" : look.wallpaper ? "Choose another photo" : "Choose a photo"}</button>{look.wallpaper && <button className="maya-text-button" disabled={wallpaper.isPending} onClick={() => wallpaper.mutate({ image: null }, { onSuccess: onReplace, onError: fail })}>Remove it</button>}</div><input ref={wallpaperRef} type="file" accept="image/*" hidden aria-label="Chat wallpaper" onChange={(event) => { void chooseWallpaper(event.target.files?.[0]); event.target.value = ""; }}/></Section>
+        {look.wallpaper && <Choice title="Wallpaper strength" value={look.photo} options={[["faint", "Faint"], ["normal", "Normal"], ["clear", "Clear"]]} onChange={(photo) => onChange({ look: { photo } })}/>}
+        <Choice title="Picture shape" value={look.avatar} options={[["round", "Round"], ["soft", "Soft"], ["square", "Square"]]} onChange={(avatar) => onChange({ look: { avatar } })}/>
         <Choice title="Chat width" value={look.width} options={[["normal", "Normal"], ["wide", "Wide"]]} onChange={(width) => onChange({ look: { width } })}/>
         <Choice title="Spacing" value={look.density} options={[["cosy", "Cosy"], ["compact", "Compact"]]} onChange={(density) => onChange({ look: { density } })}/>
         <Toggle label="Less movement" hint="Turns off animations." on={look.motion === "less"} onChange={(on) => onChange({ look: { motion: on ? "less" : "auto" } })}/>
       </>}
 
       {tab === "companion" && <>
+        <Section title="Saved personalities" hint="Keep several and switch between them. The picture and what you wrote about yourself stay the same.">
+          {settings.characters.length > 0 && <ul className="maya-characters">{settings.characters.map((entry) => { const inUse = isCharacterInUse(entry, companion); return <li key={entry.name}><button className="maya-setting-row" aria-pressed={inUse} onClick={() => { if (!inUse) switchCharacter(entry); }}><span>{entry.name}</span><small>{inUse ? "In use" : ROLES.find(([value]) => value === entry.role)![1]}</small></button><button className="maya-icon-button" aria-label={`Remove ${entry.name}`} onClick={() => changeWithUndo({ characters: settings.characters.filter((other) => other !== entry) }, { characters: settings.characters }, `${entry.name} is removed.`)}><X size={17}/></button></li>; })}</ul>}
+          {!(savedCharacter && isCharacterInUse(savedCharacter, companion)) && (savedCharacter || settings.characters.length < MAX_CHARACTERS) && <button className="maya-text-button" onClick={saveCharacter}><Save size={16}/>{savedCharacter ? `Update ${companion.name}` : `Save ${companion.name}`}</button>}
+        </Section>
         <TextField title="Your companion’s name" value={companion.name} max={24} onSave={(name) => onChange({ companion: { name: name || "Maya" } })}/>
         <Choice title="Pronouns" value={companion.pronouns} options={[["she", "She"], ["he", "He"], ["they", "They"]]} onChange={(pronouns) => onChange({ companion: { pronouns } })}/>
         <Section title="Picture"><div className="maya-field-row"><button className="maya-text-button" disabled={portrait.isPending} onClick={() => fileRef.current?.click()}><ImagePlus size={16}/>{portrait.isPending ? "Saving…" : "Choose a picture"}</button>{photo && <button className="maya-text-button" disabled={portrait.isPending} onClick={() => portrait.mutate({ image: null }, { onSuccess: () => void utils.maya.bootstrap.invalidate(), onError: fail })}>Use the original</button>}</div><input ref={fileRef} type="file" accept="image/*" hidden aria-label="Companion picture" onChange={(event) => { void choosePicture(event.target.files?.[0]); event.target.value = ""; }}/></Section>
@@ -149,14 +174,25 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
         <button className="maya-text-button" onClick={onTryVoice}><Volume2 size={16}/>Hear it</button>
         <Choice title="Language you speak in calls" value={voice.listenIn} options={[["en-IN", "English (India)"], ["hi-IN", "Hindi"], ["en-US", "English (US)"], ["en-GB", "English (UK)"]]} onChange={(listenIn) => onChange({ voice: { listenIn } })}/>
         <Toggle label="Read every reply aloud" on={voice.readAloud} onChange={(readAloud) => onChange({ voice: { readAloud } })}/>
+        <Toggle label="Hands-free calls" hint={`${companion.name} listens again after each reply, so you only tap once.`} on={voice.handsFree} onChange={(handsFree) => onChange({ voice: { handsFree } })}/>
         <Toggle label="Enter sends the message" hint="On a keyboard. When off, Ctrl + Enter sends." on={chat.enterSends} onChange={(enterSends) => onChange({ chat: { enterSends } })}/>
         <Toggle label="Show message times" on={chat.showTimes} onChange={(showTimes) => onChange({ chat: { showTimes } })}/>
         {chat.showTimes && <Choice title="Clock" value={chat.clock} options={[["auto", "Automatic"], ["12", "12-hour"], ["24", "24-hour"]]} onChange={(clock) => onChange({ chat: { clock } })}/>}
         <Toggle label="Show Listen under replies" on={chat.showListen} onChange={(showListen) => onChange({ chat: { showListen } })}/>
         <Toggle label="Sound when a reply arrives" on={chat.sound} onChange={(sound) => { if (sound) playReplySound(); onChange({ chat: { sound } }); }}/>
-        <TextField long title="Chat starters" hint="Shown in an empty chat. One per line, up to six." value={(chat.starters.length ? chat.starters : DEFAULT_STARTERS).join("\n")} max={500} onSave={(text) => { const starters = text.split("\n").map((line) => line.trim().slice(0, 80).trim()).filter(Boolean).slice(0, 6); onChange({ chat: { starters: starters.join("\n") === DEFAULT_STARTERS.join("\n") ? [] : starters } }); }}/>
+        <Toggle label="Hide the chat when I look away" hint="Blurs it while you use another window or tab." on={chat.hideAway} onChange={(hideAway) => onChange({ chat: { hideAway } })}/>
+        <TextField long title="Quick replies" hint="Buttons above the message box. One per line, up to six." value={chat.quickReplies.join("\n")} max={500} placeholder={"Good morning!\nHow was your day?"} onSave={(text) => onChange({ chat: { quickReplies: parseLines(text, 80, 6) } })}/>
+        <TextField title="Your reactions" hint="Up to ten emojis to react with. Leave it empty for the usual ones." value={chat.reactions.join(" ")} max={120} placeholder={MAYA_REACTIONS.join(" ")} onSave={(text) => { const reactions = parseReactions(text); if (text && !reactions.length) toast.error("Use emojis only."); else onChange({ chat: { reactions } }); }}/>
+        <TextField title="Greeting" hint="Shown in an empty chat." value={chat.greeting} max={120} placeholder="How are you, really?" onSave={(greeting) => onChange({ chat: { greeting } })}/>
+        <TextField long title="Chat starters" hint="Shown in an empty chat. One per line, up to six." value={(chat.starters.length ? chat.starters : DEFAULT_STARTERS).join("\n")} max={500} onSave={(text) => { const starters = parseLines(text, 80, 6); onChange({ chat: { starters: starters.join("\n") === DEFAULT_STARTERS.join("\n") ? [] : starters } }); }}/>
+        <div className="maya-wide-only"><Section title="Side menu" hint="Tap to hide or show."><div className="maya-chips" role="group" aria-label="Side menu">{MENU.map(([key, label]) => { const hidden = chat.hiddenMenu.includes(key); return <button key={key} aria-pressed={!hidden} onClick={() => onChange({ chat: { hiddenMenu: hidden ? chat.hiddenMenu.filter((entry) => entry !== key) : [...chat.hiddenMenu, key] } })}>{label}</button>; })}</div></Section>
+        <Toggle label="Show the last message in the side menu" on={chat.showPreview} onChange={(showPreview) => onChange({ chat: { showPreview } })}/></div>
+      </>}
+
+      {tab === "games" && <>
         <Choice title={`How well ${companion.name} plays games`} value={games.level} options={[["relaxed", "Relaxed"], ["even", "Even"], ["sharp", "Sharp"]]} onChange={(level) => onChange({ games: { level } })}/>
         <Choice title={`How fast ${companion.name} plays`} value={games.pace} options={[["quick", "Quick"], ["normal", "Normal"], ["slow", "Slow"]]} onChange={(pace) => onChange({ games: { pace } })}/>
+        <Choice title="Board colours" hint="For chess and Connect Four." value={look.board} options={[["rose", "Rose"], ["wood", "Wood"], ["stone", "Stone"]]} onChange={(board) => onChange({ look: { board } })}/>
         <Toggle label="Celebrate when someone wins" on={games.celebrate} onChange={(celebrate) => onChange({ games: { celebrate } })}/>
       </>}
 
@@ -164,10 +200,11 @@ export function MayaSettings({ tab: firstTab = "look", settings, ai, theme, voic
 
       {tab === "data" && <>
         <Toggle label={`Let ${companion.name} learn about you`} hint={`${companion.name} remembers the people, places and things you mention, and how they connect.`} on={settings.learn} onChange={(learn) => onChange({ learn })}/>
+        <Choice title={`How much of the chat ${companion.name} reads again`} hint="Before each reply. More helps with long conversations and uses more of the AI model’s allowance." value={chat.recall} options={[["short", "Little"], ["normal", "Normal"], ["long", "Much"]]} onChange={(recall) => onChange({ chat: { recall } })}/>
         <Section title={`What ${companion.name} knows`}><button className="maya-setting-row" onClick={onKnowledge}><Waves size={17}/><span>Knowledge map</span><ChevronRight size={16}/></button><button className="maya-setting-row" onClick={onMemories}><Heart size={17}/><span>Memories</span><ChevronRight size={16}/></button><button className="maya-setting-row" disabled={reading || !settings.learn} onClick={() => void learnPast()}><Sparkles size={17}/><span>{reading ? "Reading your past chats…" : "Learn from past chats"}</span></button></Section>
         <Section title="Your data" hint="A file with your chats, memories, journal, games and settings. API keys are left out."><button className="maya-setting-row" disabled={download.isPending} onClick={exportData}><Database size={17}/><span>{download.isPending ? "Preparing…" : "Download my data"}</span></button></Section>
         <Section title="Your settings" hint="Move your settings to another account, or keep a copy. The wallpaper, picture and AI model are not in the file."><button className="maya-setting-row" onClick={() => saveFile({ settings: { ...settings, look: { ...look, wallpaper: null } }, theme }, "maya-settings")}><Save size={17}/><span>Save settings to a file</span></button><button className="maya-setting-row" disabled={replace.isPending} onClick={() => settingsFileRef.current?.click()}><FolderOpen size={17}/><span>Load settings from a file</span></button><input ref={settingsFileRef} type="file" accept="application/json,.json" hidden aria-label="Settings file" onChange={(event) => { void loadSettings(event.target.files?.[0]); event.target.value = ""; }}/></Section>
-        <Section title="Start over"><DangerButton label="Reset all settings" confirm="This puts every setting back to how it started. Your picture, AI model, chats and memories stay." busy={replace.isPending} onConfirm={() => replace.mutate({ settings: null }, { onSuccess: (next) => { onReplace(next); onTheme("violet"); setAppearance("system"); toast.success("Settings are back to the start."); }, onError: fail })}/><DangerButton label="Clear chat history" confirm="This deletes every message for good. Memories stay." busy={clearChat.isPending} onConfirm={() => clearChat.mutate(undefined, { onSuccess: () => { onChatCleared(); toast.success("Your chat is empty."); }, onError: fail })}/><DangerButton label="Forget everything about me" confirm="This deletes the knowledge map, memories, mood journal and check-ins for good. Messages stay." busy={forget.isPending} onConfirm={() => forget.mutate(undefined, { onSuccess: () => { void utils.maya.invalidate(); toast.success(`${companion.name} has forgotten it all.`); }, onError: fail })}/></Section>
+        <Section title="Start over"><DangerButton label="Reset all settings" confirm="This puts every setting back to how it started and removes saved personalities. Your picture, AI model, chats and memories stay." busy={replace.isPending} onConfirm={() => replace.mutate({ settings: null }, { onSuccess: (next) => { onReplace(next); onTheme("violet"); setAppearance("system"); toast.success("Settings are back to the start."); }, onError: fail })}/><DangerButton label="Clear chat history" confirm="This deletes every message for good. Memories stay." busy={clearChat.isPending} onConfirm={() => clearChat.mutate(undefined, { onSuccess: () => { onChatCleared(); toast.success("Your chat is empty."); }, onError: fail })}/><DangerButton label="Forget everything about me" confirm="This deletes the knowledge map, memories, mood journal and check-ins for good. Messages stay." busy={forget.isPending} onConfirm={() => forget.mutate(undefined, { onSuccess: () => { void utils.maya.invalidate(); toast.success(`${companion.name} has forgotten it all.`); }, onError: fail })}/></Section>
       </>}
 
       {tab === "account" && <>

@@ -87,6 +87,8 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-privacy-note { color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 
 .maya-portrait { display: block; width: 100%; height: 100%; border-radius: 50%; }
+:root[data-avatar="soft"] .maya-portrait { border-radius: 28%; }
+:root[data-avatar="square"] .maya-portrait { border-radius: 8%; }
 .maya-mood-dot { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border: 2px solid var(--bg); border-radius: 50%; background: #a79fa1; }
 .maya-mood-dot:is(.maya-mood-caring, .maya-mood-concerned, .maya-mood-affectionate) { background: #e2603a; }
 .maya-mood-dot:is(.maya-mood-playful, .maya-mood-joyful, .maya-mood-proud) { background: #e8a92f; }
@@ -198,6 +200,9 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-composer textarea::placeholder { color: var(--muted); white-space: nowrap; }
 .maya-send-button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: var(--fill); color: #fff; }
 .maya-send-button:disabled { background: var(--panel); color: var(--muted); opacity: 1; }
+.maya-quick-replies { grid-column: 1 / -1; display: flex; gap: 8px; min-width: 0; margin-bottom: 4px; padding: 3px; overflow-x: auto; scrollbar-width: none; }
+.maya-quick-replies button { flex: none; max-width: 16rem; min-height: 36px; padding: 0 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
+.maya-quick-replies button:hover:not(:disabled) { background: var(--hover); }
 .maya-composer > p { grid-column: 2 / -1; margin: 0; padding-left: 4px; color: var(--muted); font-size: .75rem; }
 
 /* Side panel */
@@ -223,6 +228,8 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-mood-row .maya-mood-dot { position: static; width: 9px; height: 9px; border: 0; }
 
 /* Dialogs */
+/* An open dialog switches off clicks outside it; messages with an Undo button still need them. */
+[data-sonner-toaster] { pointer-events: auto; }
 .maya-modal-backdrop { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 16px; background: var(--scrim); animation: maya-fade .16s ease-out; }
 .maya-modal, .maya-call-modal, .maya-activity-modal { animation: maya-rise .2s ease-out; }
 .maya-modal { position: relative; width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 28px; border-radius: 18px; background: var(--bg); box-shadow: var(--shadow); }
@@ -311,6 +318,12 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-ai-places small { color: var(--muted); font-size: .8125rem; }
 .maya-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .maya-chips button { min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: transparent; }
+.maya-chips button > i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; }
+.maya-characters { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.maya-characters li { display: flex; align-items: center; gap: 4px; }
+.maya-characters .maya-setting-row { flex: 1; width: auto; min-width: 0; }
+.maya-characters .maya-setting-row[aria-pressed="true"] { background: var(--tint); font-weight: 600; }
+.maya-characters small { color: var(--muted); font-size: .8125rem; font-weight: 400; }
 .maya-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); font-weight: 600; }
 .maya-settings-note { margin: 16px 0 0; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .maya-settings-status { min-height: 1.5em; margin: 14px 0 0; font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; }
@@ -373,7 +386,13 @@ h1, h2, h3 { text-wrap: balance; }
 :root[data-maya-bubble] .maya-message.from-maya .maya-bubble:not(:has(.maya-gif), :has(.maya-sticker)) { background: var(--maya-bubble); color: var(--maya-bubble-ink); }
 :root[data-width="wide"] { --thread: 68rem; }
 /* A flat veil in the page colour keeps small text readable over any photo. */
-:root[data-wallpaper] .maya-message-area.maya-message-area { background: linear-gradient(color-mix(in srgb, var(--bg) 76%, transparent) 0 0), var(--wallpaper) center / cover no-repeat; }
+:root[data-wallpaper] .maya-message-area.maya-message-area { background: linear-gradient(color-mix(in srgb, var(--bg) var(--veil, 76%), transparent) 0 0), var(--wallpaper) center / cover no-repeat; }
+:root[data-wallpaper][data-photo="faint"] { --veil: 90%; }
+:root[data-wallpaper][data-photo="clear"] { --veil: 35%; }
+/* With so little veil, small text needs its own background. */
+:root[data-wallpaper][data-photo="clear"] :is(.maya-message-meta, .maya-date-divider span) { width: fit-content; padding: 1px 8px; border-radius: 99px; background: var(--bg); }
+:root[data-wallpaper][data-photo="clear"] .from-user .maya-message-meta { margin-left: auto; }
+:root[data-wallpaper][data-photo="clear"] .maya-empty-conversation :is(h2, p) { margin-inline: auto; padding: 6px 14px; border-radius: 14px; background: var(--bg); }
 :root[data-wallpaper] :is(.maya-message-meta, .maya-date-divider, .maya-empty-conversation p) { color: var(--ink); }
 :root[data-wallpaper] .maya-suggestion-grid button { background: var(--bg); }
 :root[data-bubbles="soft"] .maya-bubble { border-radius: 11px; }
@@ -386,6 +405,7 @@ h1, h2, h3 { text-wrap: balance; }
 :root[data-background="tint"] .from-maya .maya-bubble:not(:has(.maya-gif), :has(.maya-sticker)) { background: var(--bg); }
 :root[data-background="dots"] .maya-message-area { background: radial-gradient(var(--line) 1.2px, transparent 1.3px) 0 0 / 18px 18px; }
 :root[data-motion="less"] *, :root[data-motion="less"] *::before, :root[data-motion="less"] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+:root[data-away] :is(.maya-thread, .maya-conversation-copy small, .maya-context-drawer, .maya-knowledge, .maya-composer textarea, .maya-quick-replies, .maya-call-modal p) { filter: blur(9px); }
 :root[data-motion="less"] .maya-confetti { display: none; }
 
 .maya-modal > h3 { margin: 20px 0 8px; font-size: .875rem; font-weight: 600; }
@@ -427,7 +447,7 @@ h1, h2, h3 { text-wrap: balance; }
 /* Phones, upright or on their side */
 @media (max-width: 760px), (max-width: 960px) and (max-height: 480px) {
   .maya-messenger { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-  .maya-chat-list { display: none; }
+  .maya-chat-list, .maya-wide-only { display: none; }
   .maya-mobile-only { display: grid; }
   .maya-chat-header { padding: 0 8px 0 14px; }
   .maya-message-area { padding: 16px max(14px, calc((100% - 40rem) / 2)); }
@@ -497,7 +517,7 @@ h1, h2, h3 { text-wrap: balance; }
   .maya-listen-button::after, .maya-add-reaction::after { content: ""; position: absolute; inset: -9px -6px; }
   /* iPhones zoom the page when a smaller field is focused. */
   input, textarea, select { font-size: max(16px, 1rem) !important; }
-  .maya-chips button, .maya-settings > nav button, .maya-danger-button, .maya-setting-row { min-height: 44px; }
+  .maya-chips button, .maya-quick-replies button, .maya-settings > nav button, .maya-danger-button, .maya-setting-row { min-height: 44px; }
 }
 @media (prefers-contrast: more) { :root { --line: #8d8588; --muted: #4f494b; } :root[data-mode="dark"] { --line: #8d8588; --muted: #cfc8ca; } }
 @media (prefers-reduced-motion: reduce) { .maya-confetti { display: none; } *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }

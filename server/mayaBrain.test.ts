@@ -14,7 +14,9 @@ vi.mock("./db", () => ({
 }));
 
 import { invokeLLMStream } from "./_core/llm";
-import { extractStreamMemories, inferStreamEmotion, MAYA_STREAM_SYSTEM_PROMPT, streamMayaReply } from "./mayaBrain";
+import { getRecentMessages } from "./db";
+import { DEFAULT_SETTINGS, mergeSettings } from "../shared/mayaSettings";
+import { buildMayaContext, extractStreamMemories, inferStreamEmotion, MAYA_STREAM_SYSTEM_PROMPT, streamMayaReply } from "./mayaBrain";
 
 describe("Maya's emotional response helpers", () => {
   it("responds with care to language that needs gentleness", () => {
@@ -72,6 +74,13 @@ describe("Maya's streamed replies", () => {
     const deltas: string[] = [];
     await expect(streamMayaReply(1, { content: "hello", kind: "text" }, (delta) => deltas.push(delta))).resolves.toBe("Hi there");
     expect(deltas).toEqual(["Hi ", "there"]);
+  });
+
+  it("reads as much of the chat as the user chose", async () => {
+    for (const [recall, count] of [["short", 6], ["normal", 18], ["long", 40]] as const) {
+      await buildMayaContext(1, { content: "hello", kind: "text" }, mergeSettings(DEFAULT_SETTINGS, { chat: { recall } }));
+      expect(getRecentMessages).toHaveBeenLastCalledWith(1, count);
+    }
   });
 
   it("gives the caller a clear error when an upstream stream is unavailable", async () => {

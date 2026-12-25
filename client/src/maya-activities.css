@@ -46,8 +46,11 @@
 
 .maya-chess-board { aspect-ratio: 1; display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); overflow: hidden; border-radius: 10px; }
 .maya-chess-board button { position: relative; padding: 0; border: 0; color: #2b2324; }
-.maya-chess-board button.light { background: #f3e8e1; }
-.maya-chess-board button.dark { background: #bb8f82; }
+:root { --square-light: #f3e8e1; --square-dark: #bb8f82; --four-board: #a3527c; }
+:root[data-board="wood"] { --square-light: #f0dcbc; --square-dark: #b98a62; --four-board: #8a5a3c; }
+:root[data-board="stone"] { --square-light: #ebe6e4; --square-dark: #a0958f; --four-board: #756a66; }
+.maya-chess-board button.light { background: var(--square-light); }
+.maya-chess-board button.dark { background: var(--square-dark); }
 .maya-chess-board button.last.light { background: #f3d794; } .maya-chess-board button.last.dark { background: #d3a452; }
 .maya-chess-board button.selected { background: #e8a92f; }
 .maya-chess-board button.check { box-shadow: inset 0 0 0 4px #b3261e; }
@@ -110,7 +113,7 @@
 .ludo-token.legal::after { content: ""; position: absolute; inset: -35%; border-radius: 50%; }
 @keyframes maya-ready { to { box-shadow: 0 0 0 2px #2b2324, 0 0 0 7px #e8a92f; } }
 
-.maya-connect-four { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 10px; overflow: hidden; border-radius: 16px; background: #a3527c; }
+.maya-connect-four { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 10px; overflow: hidden; border-radius: 16px; background: var(--four-board); }
 .maya-connect-four button { position: relative; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: #fdf9f5; box-shadow: inset 0 2px 4px rgb(43 35 36 / .28); }
 .maya-connect-four button:not([aria-disabled="true"]):hover { box-shadow: inset 0 0 0 3px #e8a92f; }
 .maya-connect-four button:focus-visible { outline: 3px solid #2b2324; outline-offset: 0; }

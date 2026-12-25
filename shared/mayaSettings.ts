@@ -2,6 +2,9 @@
 export const FREQUENCIES = ["never", "sometimes", "often"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 
+export const MENU_ITEMS = ["memories", "knowledge", "mood", "checkIn", "connection", "games"] as const;
+export type MenuItem = (typeof MENU_ITEMS)[number];
+
 export type MayaSettings = {
   companion: {
     name: string;
@@ -26,6 +29,10 @@ export type MayaSettings = {
     userBubble: string | null;
     mayaBubble: string | null;
     wallpaper: string | null;
+    /** How clearly the wallpaper shows. */
+    photo: "faint" | "normal" | "clear";
+    avatar: "round" | "soft" | "square";
+    board: "rose" | "wood" | "stone";
     width: "normal" | "wide";
     textSize: "small" | "normal" | "large" | "largest";
     density: "cosy" | "compact";
@@ -33,32 +40,55 @@ export type MayaSettings = {
     background: "plain" | "tint" | "dots";
     motion: "auto" | "less";
   };
-  chat: { enterSends: boolean; showTimes: boolean; clock: "auto" | "12" | "24"; showListen: boolean; sound: boolean; starters: string[] };
-  voice: { uri: string | null; speed: number; pitch: number; readAloud: boolean; listenIn: "en-IN" | "hi-IN" | "en-US" | "en-GB" };
+  chat: { enterSends: boolean; showTimes: boolean; clock: "auto" | "12" | "24"; showListen: boolean; sound: boolean; starters: string[]; greeting: string; quickReplies: string[]; reactions: string[]; hiddenMenu: MenuItem[]; showPreview: boolean; hideAway: boolean; recall: "short" | "normal" | "long" };
+  voice: { uri: string | null; speed: number; pitch: number; readAloud: boolean; handsFree: boolean; listenIn: "en-IN" | "hi-IN" | "en-US" | "en-GB" };
   games: { level: "relaxed" | "even" | "sharp"; pace: "quick" | "normal" | "slow"; celebrate: boolean };
   learn: boolean;
+  /** Saved personalities. The name tells them apart. */
+  characters: Character[];
 };
+
+/** What belongs to a personality. The rest of "companion" is about the user and stays when the personality changes. */
+export const CHARACTER_FIELDS = ["name", "pronouns", "role", "humour", "honesty", "questions", "style", "length", "language", "emoji", "pictures", "reactions"] as const;
+export type Character = Pick<MayaSettings["companion"], (typeof CHARACTER_FIELDS)[number]>;
+export const MAX_CHARACTERS = 8;
+export const toCharacter = (companion: MayaSettings["companion"]) => Object.fromEntries(CHARACTER_FIELDS.map((field) => [field, companion[field]])) as Character;
+export const isCharacterInUse = (character: Character, companion: MayaSettings["companion"]) => CHARACTER_FIELDS.every((field) => character[field] === companion[field]);
 
 export const DEFAULT_SETTINGS: MayaSettings = {
   companion: { name: "Maya", pronouns: "she", role: "friend", humour: "normal", honesty: "normal", questions: "normal", avoid: "", callMe: "", aboutMe: "", style: "", length: "balanced", language: "auto", emoji: "some", pictures: "sometimes", reactions: "sometimes" },
-  look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, wallpaper: null, width: "normal", textSize: "normal", density: "cosy", bubbles: "round", background: "plain", motion: "auto" },
-  chat: { enterSends: true, showTimes: true, clock: "auto", showListen: true, sound: false, starters: [] },
-  voice: { uri: null, speed: 1, pitch: 1, readAloud: false, listenIn: "en-IN" },
+  look: { accent: null, font: "figtree", userBubble: null, mayaBubble: null, wallpaper: null, photo: "normal", avatar: "round", board: "rose", width: "normal", textSize: "normal", density: "cosy", bubbles: "round", background: "plain", motion: "auto" },
+  chat: { enterSends: true, showTimes: true, clock: "auto", showListen: true, sound: false, starters: [], greeting: "", quickReplies: [], reactions: [], hiddenMenu: [], showPreview: true, hideAway: false, recall: "normal" },
+  voice: { uri: null, speed: 1, pitch: 1, readAloud: false, handsFree: false, listenIn: "en-IN" },
   games: { level: "even", pace: "normal", celebrate: true },
   learn: true,
+  characters: [],
 };
 
 /** Shown in an empty chat until the user writes their own. */
 export const DEFAULT_STARTERS = ["I just need someone to talk to", "Tell me something that’ll make me smile", "Can we plan my evening?", "Let’s play something"];
 
-type SettingsPatch = { [K in keyof MayaSettings]?: MayaSettings[K] extends object ? Partial<MayaSettings[K]> : MayaSettings[K] };
+/** The database keeps a reaction in a short column, so long joined emojis do not fit. */
+const REACTION = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator}{2})", "u");
+const PLAIN_TEXT = new RegExp("[\\p{L}\\p{N}\\s]", "u");
+export const isReaction = (value: string) => value.length <= 8 && REACTION.test(value) && !PLAIN_TEXT.test(value);
+/** Picks the emojis out of whatever was typed, without repeats. */
+export function parseReactions(text: string): string[] {
+  const parts = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), ({ segment }) => segment);
+  return Array.from(new Set(parts.filter(isReaction))).slice(0, 10);
+}
+
+/** One entry per line, tidied and cut to size. */
+export const parseLines = (text: string, longest: number, most: number) => Array.from(new Set(text.split("\n").map((line) => line.trim().slice(0, longest).trim()).filter(Boolean))).slice(0, most);
+
+type SettingsPatch = { [K in keyof MayaSettings]?: MayaSettings[K] extends unknown[] ? MayaSettings[K] : MayaSettings[K] extends object ? Partial<MayaSettings[K]> : MayaSettings[K] };
 export type { SettingsPatch };
 
 export function mergeSettings(current: MayaSettings, patch: SettingsPatch): MayaSettings {
   const next = { ...current } as Record<string, unknown>;
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
-    next[key] = typeof value === "object" && value !== null ? { ...(next[key] as object), ...value } : value;
+    next[key] = typeof value === "object" && value !== null && !Array.isArray(value) ? { ...(next[key] as object), ...value } : value;
   }
   return next as MayaSettings;
 }

@@ -18,7 +18,7 @@ export function MayaDialog({ title, hideTitle = false, closeLabel, onClose, clas
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className={`maya-modal-backdrop ${backdropClassName}`}>
-        <Dialog.Content className={className} aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus(); }} onInteractOutside={dismissOutside ? undefined : (event) => event.preventDefault()}>
+        <Dialog.Content className={className} aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus(); }} onInteractOutside={(event) => { if (!dismissOutside || (event.target as Element | null)?.closest?.("[data-sonner-toaster]")) event.preventDefault(); }}>
           <Dialog.Close className="maya-close" aria-label={closeLabel}><X size={18}/></Dialog.Close>
           <Dialog.Title className={hideTitle ? "sr-only" : undefined}>{title}</Dialog.Title>
           {children}
