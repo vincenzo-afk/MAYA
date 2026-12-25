@@ -26,7 +26,7 @@ import {
 import { getConnection, getTarget, listModels, saveConnection, testConnection } from "../mayaAi";
 import { finalizeStreamedMayaReply, getUserSettings, inferStreamEmotion, streamMayaReply } from "../mayaBrain";
 import { applyLearned, learnFromPast, learningPrompt, pastMessageGroups, removeLooseNodes } from "../mayaKnowledge";
-import { connectionInput, settingsPatch } from "../mayaSettings";
+import { connectionInput, readSettings, settingsPatch } from "../mayaSettings";
 import { mergeSettings } from "../../shared/mayaSettings";
 import { gifMessage } from "../mayaMedia";
 import { MAYA_GIFS, MAYA_STICKERS, type MayaGif } from "../../shared/mayaMedia";
@@ -43,6 +43,13 @@ export function decodeAudioDataUrl(dataUrl: string) {
   const match = dataUrl.match(/^data:(audio\/[^;,]+)(?:;[^,]*)?;base64,(.+)$/i);
   if (!match) throw new Error("The recorded audio could not be read.");
   return { mimeType: match[1].toLowerCase(), bytes: Buffer.from(match[2], "base64") };
+}
+
+const jpegDataUrl = (limit: number) => z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(limit);
+async function savePicture(userId: number, path: string, dataUrl: string) {
+  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+  if (!(bytes[0] === 0xff && bytes[1] === 0xd8)) throw new Error("That picture could not be read.");
+  return (await storagePut(`maya/${userId}/${path}`, bytes, "image/jpeg")).url;
 }
 
 export const mayaRouter = router({
@@ -120,12 +127,23 @@ export const mayaRouter = router({
     await saveSettingsRow(ctx.user.id, { settings });
     return settings;
   }),
-  /** The browser shrinks the picture first; null brings Maya's own portrait back. */
-  setPortrait: protectedProcedure.input(z.object({ image: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(400_000).nullable() })).mutation(async ({ ctx, input }) => {
-    const bytes = input.image ? Buffer.from(input.image.slice(input.image.indexOf(",") + 1), "base64") : null;
-    if (bytes && !(bytes[0] === 0xff && bytes[1] === 0xd8)) throw new Error("That picture could not be read.");
-    const displayPhoto = bytes ? (await storagePut(`maya/${ctx.user.id}/portrait/maya.jpg`, bytes, "image/jpeg")).url : null;
+  /** Restores a settings file, or the defaults when there is none. Unreadable values become defaults. The wallpaper is a stored picture, so it stays. */
+  replaceSettings: protectedProcedure.input(z.object({ settings: z.unknown() })).mutation(async ({ ctx, input }) => {
+    const { wallpaper } = (await getUserSettings(ctx.user.id)).look;
+    const settings = mergeSettings(readSettings(input.settings), { look: { wallpaper: input.settings ? wallpaper : null } });
+    await saveSettingsRow(ctx.user.id, { settings });
+    return settings;
+  }),
+  /** The browser shrinks pictures first; null brings Maya's own portrait back. */
+  setPortrait: protectedProcedure.input(z.object({ image: jpegDataUrl(400_000).nullable() })).mutation(async ({ ctx, input }) => {
+    const displayPhoto = input.image ? await savePicture(ctx.user.id, "portrait/maya.jpg", input.image) : null;
     return updatePreferences(ctx.user.id, { displayPhoto });
+  }),
+  setWallpaper: protectedProcedure.input(z.object({ image: jpegDataUrl(2_000_000).nullable() })).mutation(async ({ ctx, input }) => {
+    const wallpaper = input.image ? await savePicture(ctx.user.id, "wallpaper/chat.jpg", input.image) : null;
+    const settings = mergeSettings(await getUserSettings(ctx.user.id), { look: { wallpaper } });
+    await saveSettingsRow(ctx.user.id, { settings });
+    return settings;
   }),
 
   saveAi: protectedProcedure.input(connectionInput).mutation(({ ctx, input }) => saveConnection(ctx.user.id, input)),

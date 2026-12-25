@@ -1,4 +1,4 @@
-import { createThinkFilter, normalizeBaseUrl, readChatStream, type AiConnection } from "@shared/mayaSettings";
+import { chatAddress, createThinkFilter, modelsAddress, normalizeBaseUrl, normalizeEndpoint, parseExtraBody, readAnswer, type AiConnection } from "@shared/mayaSettings";
 
 export type ChatMessage = { role: string; content: unknown };
 
@@ -12,11 +12,15 @@ export function isPrivateAddress(address: string) {
   } catch { return false; }
 }
 
-async function call(connection: Pick<AiConnection, "baseUrl">, path: string, init?: RequestInit) {
-  const baseUrl = normalizeBaseUrl(connection.baseUrl);
+type Address = Pick<AiConnection, "baseUrl" | "exact">;
+
+async function call({ baseUrl: typed, exact }: Address, find: (address: Address) => string | null, init?: RequestInit) {
+  const baseUrl = exact ? normalizeEndpoint(typed) : normalizeBaseUrl(typed);
   if (!baseUrl) throw new Error("Enter the full address of your AI, starting with http://.");
+  const address = find({ baseUrl, exact });
+  if (!address) throw new Error("This endpoint cannot list its models. Type the model name, or leave it empty if it needs none.");
   let response: Response;
-  try { response = await fetch(`${baseUrl}${path}`, init); } catch {
+  try { response = await fetch(address, init); } catch {
     throw new Error("Your browser could not reach the AI on this device. Check that it is running and that it allows this site.");
   }
   if (!response.ok) {
@@ -29,22 +33,21 @@ async function call(connection: Pick<AiConnection, "baseUrl">, path: string, ini
 
 /** Calls a model on the user's own computer straight from this browser, so the conversation reaches it without our server in between. */
 export async function askDeviceModel(connection: AiConnection, messages: ChatMessage[], onText: (text: string) => void = () => undefined) {
-  const response = await call(connection, "/chat/completions", {
+  const response = await call(connection, chatAddress, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: connection.model, messages, stream: true, max_tokens: 4096, ...(connection.temperature === null ? {} : { temperature: connection.temperature }) }),
+    body: JSON.stringify({ ...(connection.model ? { model: connection.model } : {}), messages, ...(connection.stream ? { stream: true } : {}), max_tokens: connection.maxTokens ?? 4096, ...(connection.temperature === null ? {} : { temperature: connection.temperature }), ...parseExtraBody(connection.extraBody) }),
   });
-  if (!response.body) throw new Error("The AI on this device sent no answer.");
   let reply = "";
   const spoken = createThinkFilter((text) => { reply += text; onText(text); });
-  await readChatStream(response.body, (text) => spoken.push(text));
+  await readAnswer(response, (text) => spoken.push(text));
   spoken.end();
   if (!reply.trim()) throw new Error("The AI on this device answered with no text. Try another model.");
   return reply.trim();
 }
 
-export async function listDeviceModels(connection: Pick<AiConnection, "baseUrl">) {
-  const body = await (await call(connection, "/models")).json().catch(() => null) as { data?: Array<{ id: string }> } | null;
+export async function listDeviceModels(connection: Address) {
+  const body = await (await call(connection, modelsAddress)).json().catch(() => null) as { data?: Array<{ id: string }> } | null;
   const models = (body?.data ?? []).map((model) => model.id).filter(Boolean).sort();
   if (!models.length) throw new Error("It is running, but has no models yet. Download one first.");
   return models;

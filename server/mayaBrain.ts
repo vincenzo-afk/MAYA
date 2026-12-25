@@ -1,4 +1,4 @@
-import { createThinkFilter, readChatStream, withoutThinking, type MayaSettings } from "../shared/mayaSettings";
+import { createThinkFilter, readAnswer, withoutThinking, type MayaSettings } from "../shared/mayaSettings";
 import { AiConnectionError, invokeLLMStream, type LlmTarget, type Message } from "./_core/llm";
 import { getTarget } from "./mayaAi";
 import { describeFacts, relevantFacts } from "./mayaKnowledge";
@@ -36,12 +36,26 @@ const LENGTHS = { short: "Keep every reply to one or two short sentences.", bala
 const LANGUAGES = { auto: "", english: "Always reply in English.", hinglish: "Always reply in Hinglish: Hindi and English mixed, in Latin letters.", hindi: "Always reply in Hindi, in Devanagari script." };
 const EMOJI = { none: "Do not put emojis in your sentences.", some: "", lots: "The user enjoys emojis, so use them freely." };
 
+const PRONOUNS = { she: "", he: "Your pronouns are he/him.", they: "Your pronouns are they/them." };
+const ROLES = {
+  friend: "",
+  coach: "Be an encouraging coach: help the user pick one small next step, and ask how earlier steps went.",
+  listener: "Be a calm listener: reflect what the user means and offer advice only when they ask for it.",
+  study: "Be a study buddy: explain simply, check understanding with a quick question, and suggest breaks.",
+  creative: "Be a creative partner: build on the user's ideas and offer unexpected ones of your own.",
+};
+const HUMOUR = { low: "Keep jokes rare.", normal: "", high: "Joke and tease often, but never about something that hurts." };
+const HONESTY = { gentle: "Soften disagreement and lead with what is good.", normal: "", blunt: "Be direct: say plainly when you disagree or see a problem, without being unkind." };
+const QUESTIONS = { few: "Rarely ask questions; most replies should end without one.", normal: "", many: "Be curious and usually end with a question." };
+
 /** What the user asked for in Settings. Their own words are quoted as preferences, below the rules that keep Maya safe and honest. */
 export function describePreferences({ companion }: Pick<MayaSettings, "companion">) {
   const lines = [
     companion.callMe && `Call the user ${companion.callMe}.`,
+    PRONOUNS[companion.pronouns], ROLES[companion.role], HUMOUR[companion.humour], HONESTY[companion.honesty], QUESTIONS[companion.questions],
     LENGTHS[companion.length], LANGUAGES[companion.language], EMOJI[companion.emoji],
     companion.aboutMe && `About the user, in their words: “${companion.aboutMe}”`,
+    companion.avoid && `Do not bring these up unless the user does first: “${companion.avoid}”`,
     companion.style && `How the user wants you to be: “${companion.style}”`,
   ].filter(Boolean);
   return lines.length ? `\n\nThe user chose these preferences in Settings. Follow them wherever they do not conflict with the rules above:\n${lines.map((entry) => `- ${entry}`).join("\n")}` : "";
@@ -110,7 +124,7 @@ async function runModel(target: LlmTarget | undefined, messages: Message[], maxT
   let reply = "";
   const visible = createTagFilter(onDelta);
   const spoken = createThinkFilter((text) => { reply += text; visible.push(text); });
-  await readChatStream(response.body, (text) => spoken.push(text));
+  await readAnswer(response, (text) => spoken.push(text));
   spoken.end();
   visible.end();
   return reply.trim();
@@ -123,7 +137,7 @@ export async function streamMayaReply(userId: number, message: MayaMessageInput,
   if (!target) return runModel(undefined, messages, settings.companion.length === "detailed" ? 2048 : 1024, onDelta);
   let started = false;
   try {
-    const reply = await runModel(target, messages, 4096, (delta) => { started = true; onDelta(delta); });
+    const reply = await runModel(target, messages, connection.maxTokens ?? 4096, (delta) => { started = true; onDelta(delta); });
     if (!reply) throw new AiConnectionError("Your AI model answered with no text. Try again, or choose another model in Settings.");
     return reply;
   } catch (error) {

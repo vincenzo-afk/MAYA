@@ -29,6 +29,7 @@ type Activity = "chess" | "sudoku" | "ticTacToe" | "brainteaser" | "math" | "cal
 const LEVELS: Array<[GameLevel, string]> = [["relaxed", "Relaxed"], ["even", "Even"], ["sharp", "Sharp"]];
 /** Long enough to see the winning move before the celebration covers it. */
 const CELEBRATE_AFTER_MS = 900;
+const PACE = { quick: .35, normal: 1, slow: 2 };
 
 const PIECE_NAMES: Record<PieceSymbol, string> = { p: "pawn", r: "rook", n: "knight", b: "bishop", q: "queen", k: "king" };
 const STARTING_PIECES: Array<[PieceSymbol, number]> = [["q", 1], ["r", 2], ["b", 2], ["n", 2], ["p", 8]];
@@ -99,6 +100,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
   const conflicts = useMemo(() => sudokuConflicts(sudoku), [sudoku]);
   const nextRoll = (value: number, owner: Roll["owner"]) => (previous: Roll | null): Roll => ({ value, owner, count: (previous?.count ?? 0) + 1 });
 
+  const thinkingTime = (kind: Parameters<typeof mayaThinkingDelay>[0]) => mayaThinkingDelay(kind) * PACE[settings.pace];
   // A new round must not start under the last round's celebration.
   const cancelThinking = () => { turnController.cancel(); clearTimeout(winTimer.current); };
   useEffect(() => () => clearTimeout(winTimer.current), [activity]);
@@ -106,7 +108,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
   const save = (gameType: Exclude<Activity, "youtube">, state: Record<string, unknown>, result?: string) => saveGame.mutate({ gameType, state, result }, { onError: () => reportMayaGameSaveFailure(toast.error) });
 
   const scheduleMayaChess = (position: string, userMove?: string) => {
-    turnController.begin("chess", mayaThinkingDelay("chess"), () => {
+    turnController.begin("chess", thinkingTime("chess"), () => {
       const reply = mayaChessMove(position, level);
       if (!reply) return;
       const replyGame = new Chess(position);
@@ -157,7 +159,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
   const scheduleMayaXo = (cells: TicTacToeCell[]) => {
     const mayaIndex = mayaTicTacToeMove(cells, level);
     if (mayaIndex === undefined) return;
-    turnController.begin("ticTacToe", mayaThinkingDelay("ticTacToe"), () => {
+    turnController.begin("ticTacToe", thinkingTime("ticTacToe"), () => {
       const withMayaMove = [...cells]; withMayaMove[mayaIndex] = "O";
       const result = ticTacToeResult(withMayaMove);
       setXo(withMayaMove);
@@ -179,7 +181,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
 
   const scheduleMayaLudo = (state: LudoState) => {
     if (state.winner || state.turn !== "maya") return;
-    turnController.begin("ludo", mayaThinkingDelay("ludo"), () => {
+    turnController.begin("ludo", thinkingTime("ludo"), () => {
       const roll = mayaDice(level);
       const token = mayaLudoToken(state, roll, level);
       const next = token === undefined ? passLudoTurn(state) : applyLudoMove(state, "maya", token, roll);
@@ -217,7 +219,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
   };
   const scheduleMayaSnakes = (state: SnakesLaddersState) => {
     if (state.winner || state.turn !== "maya") return;
-    turnController.begin("snakesLadders", mayaThinkingDelay("snakesLadders"), () => {
+    turnController.begin("snakesLadders", thinkingTime("snakesLadders"), () => {
       const roll = mayaDice(level); const next = applySnakesLaddersRoll(state, "maya", roll);
       setSnakesDice(nextRoll(roll, "maya"));
       setSnakes(next); setSnakesNote(next.winner ? "I reached 100 first — but I’m saving you the next lucky ladder." : `I rolled ${roll}. ${describeSnakes(state.maya, roll, next.maya, "I")} Your turn.`);
@@ -238,7 +240,7 @@ export default function MayaActivities({ settings, callMe, onLevel, onClose, onD
   };
 
   const scheduleMayaConnect = (board: ConnectFourBoard) => {
-    turnController.begin("connectFour", mayaThinkingDelay("connectFour"), () => {
+    turnController.begin("connectFour", thinkingTime("connectFour"), () => {
       const column = mayaConnectFourMove(board, level);
       const next = column === undefined ? board : connectFourDrop(board, column, "M");
       const result = connectFourResult(next); setConnectFour(next);

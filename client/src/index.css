@@ -56,13 +56,18 @@
 :root[data-mode="dark"][data-own-accent] { --accent: var(--own-accent-dark); --fill: var(--own-fill-dark); --tint: var(--own-tint-dark); }
 
 /* Everything is set in rem, so one size here scales the whole app. */
+:root, [data-font-sample="figtree"] { --font: "Figtree Variable", system-ui, sans-serif; }
+:root[data-font="system"], [data-font-sample="system"] { --font: system-ui, sans-serif; }
+:root[data-font="serif"], [data-font-sample="serif"] { --font: Charter, "Iowan Old Style", Georgia, "Noto Serif", serif; }
+:root[data-font="clear"], [data-font-sample="clear"] { --font: "Atkinson Hyperlegible", Verdana, "DejaVu Sans", sans-serif; }
+:root[data-font="mono"], [data-font-sample="mono"] { --font: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
 html { font-size: calc(100% * var(--screen, 1) * var(--text, 1)); }
 :root[data-text-size="small"] { --text: .92; }
 :root[data-text-size="large"] { --text: 1.12; }
 :root[data-text-size="largest"] { --text: 1.25; }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 400 .9375rem/1.5 "Figtree Variable", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 .9375rem/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 button, textarea, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
@@ -127,7 +132,7 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-header-actions { display: flex; gap: 4px; }
 .maya-mobile-only { display: none; }
 
-.maya-message-area { overflow-y: auto; overscroll-behavior: contain; padding: 24px max(20px, calc((100% - 47.5rem) / 2)); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.maya-message-area { overflow-y: auto; overscroll-behavior: contain; padding: 24px max(20px, calc((100% - var(--thread, 47.5rem)) / 2)); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .maya-message-area:focus-visible { outline-offset: -2px; }
 .maya-thread { min-height: 100%; display: flex; flex-direction: column; }
 /* A short conversation sits just above the message box. */
@@ -183,7 +188,7 @@ h1, h2, h3 { text-wrap: balance; }
 
 .maya-jump { position: absolute; z-index: 4; left: 50%; bottom: calc(100% + 8px); display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); box-shadow: 0 4px 16px rgb(30 27 28 / .14); font-size: .875rem; font-weight: 600; transform: translateX(-50%); }
 .maya-jump:hover { background: var(--hover); }
-.maya-composer { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; padding: 8px max(20px, calc((100% - 47.5rem) / 2)) 14px; }
+.maya-composer { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; padding: 8px max(20px, calc((100% - var(--thread, 47.5rem)) / 2)) 14px; }
 .maya-composer-tools { display: flex; }
 .maya-composer-tools button { width: 40px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
 .maya-composer-tools button:hover { background: var(--hover); color: var(--ink); }
@@ -355,7 +360,22 @@ h1, h2, h3 { text-wrap: balance; }
 .maya-confetti i { position: absolute; top: -16px; left: var(--x); width: 8px; height: 14px; border-radius: 2px; animation: maya-confetti 2.4s var(--wait) cubic-bezier(.3, .4, .6, 1) both; }
 @keyframes maya-confetti { from { transform: none; opacity: 1; } 80% { opacity: 1; } to { transform: translate(var(--drift), 34rem) rotate(var(--spin)); opacity: 0; } }
 
+[data-font-sample] { font-family: var(--font); }
+.maya-code { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: .8125rem !important; }
+.maya-more-options { margin-top: 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 0 12px; }
+.maya-more-options summary { min-height: 44px; padding: 10px 0; font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.maya-more-options:not([open]) { padding-bottom: 4px; }
+.maya-more-options > .maya-settings-section:first-of-type { margin-top: 6px; }
+.maya-bubble-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
 /* Personal chat look */
+:root[data-user-bubble] .maya-message:not(.failed).from-user .maya-bubble:not(:has(.maya-gif), :has(.maya-sticker)) { background: var(--user-bubble); color: var(--user-bubble-ink); }
+:root[data-maya-bubble] .maya-message.from-maya .maya-bubble:not(:has(.maya-gif), :has(.maya-sticker)) { background: var(--maya-bubble); color: var(--maya-bubble-ink); }
+:root[data-width="wide"] { --thread: 68rem; }
+/* A flat veil in the page colour keeps small text readable over any photo. */
+:root[data-wallpaper] .maya-message-area.maya-message-area { background: linear-gradient(color-mix(in srgb, var(--bg) 76%, transparent) 0 0), var(--wallpaper) center / cover no-repeat; }
+:root[data-wallpaper] :is(.maya-message-meta, .maya-date-divider, .maya-empty-conversation p) { color: var(--ink); }
+:root[data-wallpaper] .maya-suggestion-grid button { background: var(--bg); }
 :root[data-bubbles="soft"] .maya-bubble { border-radius: 11px; }
 :root[data-bubbles="square"] .maya-bubble { border-radius: 4px; }
 :root[data-density="compact"] .maya-message { margin-bottom: 6px; }

@@ -217,7 +217,7 @@ export default function CoWatch() {
         <button className="maya-file-button" onClick={() => fileRef.current?.click()}><FolderOpen size={17}/> Choose a video</button>
         <input ref={fileRef} type="file" accept="video/*" hidden aria-label="Choose a video file" onChange={(event) => { const file = event.target.files?.[0]; if (file) open({ kind: "file", url: URL.createObjectURL(file), name: file.name.replace(/\.[^.]+$/, "") }); }}/>
       </div>
-      <p>To follow the video, {name} uses still frames and short sound clips. They go to Groq, or pictures to your own AI model if you connected one that sees images, and we don’t keep them. Your questions and her answers are saved in your chat.</p>
+      <p>To follow the video, {name} uses still frames and short sound clips. They go to Groq, or pictures to your own AI model if you connected one that sees images, and we don’t keep them. Your questions and {name}’s answers are saved in your chat.</p>
     </div>
   </>;
 
@@ -237,7 +237,7 @@ export default function CoWatch() {
       </div>
       {source.kind === "youtube" && !senses.sees && <div className="maya-watch-share">{canShareTab()
         ? <><p>YouTube keeps its player closed to other sites. Share this tab, with its sound on, and {name} can watch with you.</p><button className="maya-primary-button" onClick={() => void letMayaWatch()}><Eye size={16}/> Let {name} watch</button></>
-        : <p>This browser can’t share its screen, so {name} only knows the title and the time. Tell her what you see, or open a video from this device and she can watch that.</p>}</div>}
+        : <p>This browser can’t share its screen, so {name} only knows the title and the time. Describe what you see, or open a video from this device, which {name} can watch.</p>}</div>}
     </div>
     <section className="maya-watch-chat" aria-label="Chat about this video">
       <div className="maya-watch-feed" ref={feedRef} role="log" tabIndex={0} aria-label="Messages about this video">

@@ -23,6 +23,9 @@ function readable(hex: string, against: string, towards: Rgb) {
   return shade;
 }
 
+/** Black or white, whichever reads better. One of them always reaches 4.5 to 1. */
+export const textOn = (hex: string) => contrast(hex, "#ffffff") >= 4.5 ? "#ffffff" : contrast(hex, "#1e1b1c") >= 4.5 ? "#1e1b1c" : "#000000";
+
 /** Any colour someone picks stays readable in light and dark mode. */
 export function accentShades(hex: string) {
   const [black, white]: [Rgb, Rgb] = [[0, 0, 0], [255, 255, 255]];
@@ -34,7 +37,14 @@ export function accentShades(hex: string) {
 
 export function applyLook(look: Look) {
   const root = document.documentElement;
-  Object.assign(root.dataset, { textSize: look.textSize, density: look.density, bubbles: look.bubbles, background: look.background, motion: look.motion });
+  Object.assign(root.dataset, { textSize: look.textSize, density: look.density, bubbles: look.bubbles, background: look.background, motion: look.motion, font: look.font, width: look.width });
+  for (const [mark, hex] of [["userBubble", look.userBubble], ["mayaBubble", look.mayaBubble]] as const) {
+    if (!hex) { delete root.dataset[mark]; continue; }
+    root.dataset[mark] = "";
+    const name = mark === "userBubble" ? "--user-bubble" : "--maya-bubble";
+    root.style.setProperty(name, hex); root.style.setProperty(`${name}-ink`, textOn(hex));
+  }
+  if (look.wallpaper) { root.dataset.wallpaper = ""; root.style.setProperty("--wallpaper", `url("${look.wallpaper}")`); } else delete root.dataset.wallpaper;
   if (look.accent) {
     const { light, dark } = accentShades(look.accent);
     root.dataset.ownAccent = "";

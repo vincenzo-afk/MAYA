@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
-import { accentShades, contrast } from "../client/src/lib/mayaDisplay";
+import { accentShades, contrast, textOn } from "../client/src/lib/mayaDisplay";
 import { connectFourDrop, connectFourResult, createConnectFourBoard, createLudoState } from "../client/src/lib/mayaExpandedGameUtils";
 import { mayaChessMove, mayaConnectFourMove, mayaDice, mayaLudoToken, mayaTicTacToeMove } from "../client/src/lib/mayaGameEngine";
 import { layoutGraph } from "../client/src/lib/mayaGraph";
@@ -34,6 +34,21 @@ describe("saved settings", () => {
     expect(describePreferences(DEFAULT_SETTINGS)).toBe("");
     expect(describePreferences(mergeSettings(DEFAULT_SETTINGS, { companion: { callMe: "Ash", length: "short", language: "hinglish" } }))).toMatch(/Call the user Ash[\s\S]*one or two short sentences[\s\S]*Hinglish/);
   });
+
+  it("turns the personality choices into instructions", () => {
+    const wishes = describePreferences(mergeSettings(DEFAULT_SETTINGS, { companion: { pronouns: "they", role: "coach", humour: "high", honesty: "blunt", questions: "few", avoid: "my ex" } }));
+    for (const part of ["they/them", "coach", "tease", "Be direct", "Rarely ask", "my ex"]) expect(wishes).toContain(part);
+  });
+
+  it("accepts only Maya's own stored pictures as a wallpaper, and short starters", () => {
+    const wallpaper = (value: string) => settingsPatch.safeParse({ look: { wallpaper: value } }).success;
+    expect(wallpaper("/manus-storage/maya/7/wallpaper/chat_1a2b3c4d.jpg")).toBe(true);
+    for (const bad of ["https://evil.example/x.jpg", '/manus-storage/maya/7/wallpaper/a.jpg"),url(x', "/manus-storage/maya/7/wallpaper/../../8/voice/a.jpg"]) expect(wallpaper(bad)).toBe(false);
+    expect(settingsPatch.safeParse({ chat: { starters: ["Hi", ""] } }).success).toBe(false);
+    expect(readSettings({ chat: { starters: ["Hi"] } }).chat.starters).toEqual(["Hi"]);
+  });
+
+  it.each(["#ffffff", "#000000", "#777777", "#767676", "#b4235a", "#8a8a00"])("puts readable text on a %s message", (hex) => expect(contrast(hex, textOn(hex))).toBeGreaterThanOrEqual(4.5));
 
   it.each(["#ffffff", "#000000", "#ffee00", "#b4235a", "#777777"])("keeps %s readable as an accent", (hex) => {
     const { light, dark } = accentShades(hex);

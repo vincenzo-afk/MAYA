@@ -1,3 +1,4 @@
+import { answerText, chatAddress, modelsAddress } from "../../shared/mayaSettings";
 import { ENV, isLocalStorageMode } from "./env";
 import { fetchPublicUrl, PrivateAddressError } from "./safeFetch";
 
@@ -57,7 +58,7 @@ export type ToolChoice =
   | ToolChoiceExplicit;
 
 /** A model the user connected themselves: any service that speaks the chat-completions format. */
-export type LlmTarget = { baseUrl: string; key?: string; model: string; temperature?: number | null };
+export type LlmTarget = { baseUrl: string; exact: boolean; key?: string; keyHeader: string; headers: Record<string, string>; extraBody: Record<string, unknown>; model: string; temperature?: number | null; stream: boolean };
 
 /** A problem with the user's own AI connection. The message is written for them and safe to show. */
 export class AiConnectionError extends Error {}
@@ -363,9 +364,8 @@ const fetchWithBackoff = async (
 const TARGET_TIMEOUT_MS = 180_000;
 
 /** On this computer any address is the user's own business. A hosted server must not be steered into private networks. */
-async function fetchTarget(target: LlmTarget, path: string, init: RequestInit, timeout = TARGET_TIMEOUT_MS): Promise<Response> {
-  const url = `${target.baseUrl}${path}`;
-  const headers = { "content-type": "application/json", ...(target.key ? { authorization: `Bearer ${target.key}` } : {}) };
+async function fetchTarget(target: LlmTarget, url: string, init: RequestInit, timeout = TARGET_TIMEOUT_MS): Promise<Response> {
+  const headers = { "content-type": "application/json", ...(target.key ? target.keyHeader ? { [target.keyHeader.toLowerCase()]: target.key } : { authorization: `Bearer ${target.key}` } : {}), ...target.headers };
   const request = { ...init, headers, signal: AbortSignal.timeout(timeout) };
   let response: Response;
   try {
@@ -393,16 +393,19 @@ async function fetchTarget(target: LlmTarget, path: string, init: RequestInit, t
 function targetPayload(target: LlmTarget, params: Pick<InvokeParams, "messages" | "maxTokens">, stream: boolean) {
   const limit = new URL(target.baseUrl).hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens";
   return JSON.stringify({
-    model: target.model,
+    ...(target.model ? { model: target.model } : {}),
     messages: params.messages.map(normalizeMessage),
     ...(stream ? { stream: true } : {}),
     ...(params.maxTokens ? { [limit]: params.maxTokens } : {}),
     ...(typeof target.temperature === "number" ? { temperature: target.temperature } : {}),
+    ...target.extraBody,
   });
 }
 
 export async function listTargetModels(target: LlmTarget): Promise<string[]> {
-  const response = await fetchTarget(target, "/models", { method: "GET" }, 15_000);
+  const address = modelsAddress(target);
+  if (!address) throw new AiConnectionError("This endpoint cannot list its models. Type the model name, or leave it empty if it needs none.");
+  const response = await fetchTarget(target, address, { method: "GET" }, 15_000);
   const body = await response.json().catch(() => null) as { data?: Array<{ id?: unknown }> } | null;
   const models = (body?.data ?? []).map((model) => model.id).filter((id): id is string => typeof id === "string").slice(0, 500);
   if (!models.length) throw new AiConnectionError("That service did not list any models. You can type the model name instead.");
@@ -411,10 +414,10 @@ export async function listTargetModels(target: LlmTarget): Promise<string[]> {
 
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   if (params.target) {
-    const response = await fetchTarget(params.target, "/chat/completions", { method: "POST", body: targetPayload(params.target, params, false) });
+    const response = await fetchTarget(params.target, chatAddress(params.target), { method: "POST", body: targetPayload(params.target, params, false) });
     const result = await response.json().catch(() => null) as InvokeResult | null;
     if (!result) throw new AiConnectionError("Your AI service did not answer in the expected format.");
-    return result;
+    return { ...result, choices: [{ index: 0, message: { role: "assistant", content: answerText(result) }, finish_reason: null }] };
   }
   assertApiKey();
 
@@ -504,7 +507,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
 /** Opens an OpenAI-compatible server-sent event stream. The caller owns the body reader. */
 export async function invokeLLMStream(params: Pick<InvokeParams, "target" | "messages" | "model" | "maxTokens" | "max_tokens">): Promise<Response> {
-  if (params.target) return fetchTarget(params.target, "/chat/completions", { method: "POST", body: targetPayload(params.target, params, true) });
+  if (params.target) return fetchTarget(params.target, chatAddress(params.target), { method: "POST", body: targetPayload(params.target, params, params.target.stream) });
   assertApiKey();
   const payload: Record<string, unknown> = {
     messages: params.messages.map(normalizeMessage),

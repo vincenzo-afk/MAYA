@@ -60,9 +60,11 @@ export function mayaChessMove(fen: string, level: GameLevel, random: RandomSourc
   const game = new Chess(fen);
   let ranked = loudFirst(game.moves()).map((san) => ({ san, score: 0 }));
   if (!ranked.length) return undefined;
-  const deadline = performance.now() + budgetMs;
+  const started = performance.now();
   try {
     for (let depth = 1; depth <= (level === "sharp" ? 4 : 2); depth += 1) {
+      // A slow phone still gets to see the user's answer to each move, or Maya would give pieces away.
+      const deadline = started + (depth <= 2 ? Math.max(budgetMs, 2000) : budgetMs);
       const next: typeof ranked = [];
       let alpha = -Infinity;
       for (const { san } of ranked) {

@@ -209,21 +209,29 @@ The Settings button (**More options** on a phone) has six sections:
 
 | Section         | What it changes                                                                                                             |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Look            | Light or dark, colour (including your own), text size, message shape, chat background, spacing, and movement.               |
-| Personality     | Her name and picture, what she calls you, what she should know, how she behaves, reply length, language, and emojis.       |
-| Chat and voice  | Voice, speaker, speed, pitch, call language, reading aloud, the Enter key, message times, game level, and celebrations.    |
+| Look            | Light or dark, theme and message colours, font, text size, message shape, background or your own photo, width, spacing, and movement. |
+| Personality     | Name, pronouns, picture, role, humour, honesty, questions, topics to avoid, what she knows about you, reply length, language, and emojis. |
+| Chat and voice  | Voice, speaker, speed, pitch, call language, reading aloud, the Enter key, times and clock, reply sound, chat starters, game level and pace, and celebrations. |
 | AI model        | Which AI writes the replies.                                                                                               |
-| Memory and data | Learning on or off, the knowledge map, memories, a download of your data, clearing the chat, and forgetting everything.    |
+| Memory and data | Learning, the knowledge map, memories, a download of your data, saving, loading or resetting settings, clearing the chat, and forgetting everything. |
 | Account         | Signing out, plus the journal and check-in on phones.                                                                      |
 
 ### Use your own AI model
 
 Open **Settings → AI model**, choose where the model runs, press **Find models**, then **Test it** and **Save and use**.
 
-- **Another AI service** works with OpenAI, Anthropic, Google Gemini, OpenRouter, Groq with your own key, and anything else that offers an OpenAI-compatible address. The key is encrypted on the server and never sent back to the browser. A hosted server only connects to public HTTPS addresses.
+- **Another AI service** works with OpenAI, Anthropic, Google Gemini, OpenRouter, Groq with your own key, and their equivalents. The key is encrypted on the server and never sent back to the browser. A hosted server only connects to public HTTPS addresses.
 - **On my own computer** works with Ollama, LM Studio, and similar apps. When Maya runs in local mode, nothing else is needed. On a hosted site the browser talks to the model directly, so it works only on the computer running the model, and the app must allow the site:
   - Ollama: set `OLLAMA_ORIGINS=https://your-maya-address` and restart Ollama.
   - LM Studio: turn on CORS in its server settings.
+
+- **Custom endpoint** is for any other API that accepts OpenAI-style chat messages:
+  - **Endpoint URL**: the full address messages are posted to, for example `https://api.example.com/v1/chat/completions`. Query options such as `?api-version=1` are kept. A bare host, or an address ending in a version such as `/v1`, gets the usual path added.
+  - **API key**: sent as `Authorization: Bearer`, or in a header you name, such as `x-api-key`.
+  - **Extra headers**: one `Name: value` per line, encrypted like the key.
+  - **Extra request fields**: JSON added to every request, such as `{"top_p": 0.9}`.
+  - **Longest reply** and **Show replies as they are written**: turn the second off if the endpoint cannot stream.
+  - On a hosted site, an address on your own network is called by the browser, without a key or extra headers.
 
 If your model fails, Maya says so. She only falls back to the built-in AI when **Use the built-in AI if mine fails** is on, because that sends the message to Groq. Voice notes are always transcribed by Groq, and so is video sound; video pictures go to your model only if you mark it as able to see images.
 
@@ -290,7 +298,8 @@ The client calls these procedures through `/api/trpc`.
 | `maya.preferences`                                   | Query     | Protected      | Reads the user’s theme and voice-style preferences.                                |
 | `maya.updatePreferences`                             | Mutation  | Protected      | Updates theme, voice-style index, and optional display photo.                      |
 | `maya.setCompanionTone`                              | Mutation  | Protected      | Selects one of the supported companion tones.                                      |
-| `maya.updateSettings` / `maya.setPortrait`           | Mutation  | Protected      | Changes settings, or the companion's picture.                                      |
+| `maya.updateSettings` / `maya.replaceSettings`       | Mutation  | Protected      | Changes some settings, or restores a settings file or the defaults.                |
+| `maya.setPortrait` / `maya.setWallpaper`             | Mutation  | Protected      | Stores the companion's picture, or a chat wallpaper.                               |
 | `maya.saveAi` / `maya.testAi` / `maya.aiModels`      | Mutation  | Protected      | Saves, tries, or lists the models of a user's own AI connection.                   |
 | `maya.knowledge`                                     | Query     | Protected      | Returns the knowledge map.                                                         |
 | `maya.forgetFact` / `maya.forgetThing`               | Mutation  | Protected      | Removes one fact, or one thing with all its facts.                                 |
@@ -456,7 +465,7 @@ See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the complete workflow and [`CODE_
 
 ## <a name="security"></a>Security
 
-MAYA uses Supabase email-link verification for identity and protects companion procedures with the server’s `protectedProcedure` middleware. The server verifies the Supabase access token, upserts the user, and issues a signed first-party session cookie. Procedure inputs are validated with Zod, user-owned database operations include the authenticated user ID, and voice-note payloads are limited before transcription. API keys that users save are encrypted with AES-256-GCM and bound to their account. Addresses that users enter are checked when connecting, so a hosted server cannot be pointed at a private network. [4] [5] [8]
+MAYA uses Supabase email-link verification for identity and protects companion procedures with the server’s `protectedProcedure` middleware. The server verifies the Supabase access token, upserts the user, and issues a signed first-party session cookie. Procedure inputs are validated with Zod, user-owned database operations include the authenticated user ID, and voice-note payloads are limited before transcription. API keys and extra headers that users save are encrypted with AES-256-GCM and bound to their account. Addresses that users enter are checked when connecting, so a hosted server cannot be pointed at a private network. [4] [5] [8]
 
 Keep Supabase secret keys, Groq keys, database URLs, and `JWT_SECRET` in managed environment settings. Never commit credentials, session secrets, or private user content. To report a vulnerability, follow [`SECURITY.md`](./SECURITY.md) and use GitHub’s private vulnerability-reporting path for this repository when available. Do not publish sensitive reproduction details in a public issue.
 

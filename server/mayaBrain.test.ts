@@ -68,7 +68,7 @@ describe("Maya's streamed replies", () => {
         controller.close();
       },
     });
-    vi.mocked(invokeLLMStream).mockResolvedValue({ body } as Response);
+    vi.mocked(invokeLLMStream).mockResolvedValue(new Response(body));
     const deltas: string[] = [];
     await expect(streamMayaReply(1, { content: "hello", kind: "text" }, (delta) => deltas.push(delta))).resolves.toBe("Hi there");
     expect(deltas).toEqual(["Hi ", "there"]);
