@@ -1,19 +1,126 @@
-.maya-activity-backdrop { z-index: 45; padding: 16px; align-items: center; }
-.maya-activity-modal { position: relative; width: min(1000px, 100%); max-height: min(760px, calc(100dvh - 32px)); overflow: auto; border: 1px solid rgba(255,255,255,.13); border-radius: 26px; background: radial-gradient(circle at 93% 4%, var(--glow), transparent 30%), linear-gradient(135deg,#251b36,#120e1c); box-shadow: 0 34px 110px rgba(0,0,0,.56); }
-.maya-activity-modal > header { padding: 30px 34px 20px; border-bottom: 1px solid var(--line); }.maya-activity-modal h2 { margin: 7px 0; font-size: 28px; letter-spacing: -1.2px; }.maya-activity-modal header p { color: #ada3b8; font-size: 12px; margin: 0; }
-.maya-activity-layout { display: grid; grid-template-columns: 180px minmax(0,1fr); min-height: 560px; }.maya-activity-layout > nav { display: grid; align-content: start; gap: 3px; padding: 15px; border-right: 1px solid var(--line); background: rgba(8,6,14,.18); }.maya-activity-layout > nav button { display: flex; gap: 9px; align-items: center; padding: 10px; color: #aaa0b6; background: transparent; border: 0; border-radius: 10px; text-align: left; font-size: 12px; }.maya-activity-layout > nav button:hover, .maya-activity-layout > nav button.active { color: white; background: color-mix(in srgb, var(--maya-deep) 25%, rgba(255,255,255,.04)); }
-.maya-game-stage { min-width: 0; padding: 25px 30px 30px; }.maya-stage-heading { display: flex; justify-content: space-between; gap: 14px; align-items: start; margin-bottom: 18px; }.maya-stage-heading span { color: var(--maya); font-size: 9px; font-weight: 800; letter-spacing: 1.2px; }.maya-stage-heading h3 { margin: 5px 0 0; font-size: 19px; letter-spacing: -.6px; }.maya-stage-heading > button, .maya-stage-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; color: #d6cfdf; background: rgba(255,255,255,.045); font-size: 10px; }.maya-stage-heading > button:hover, .maya-stage-actions button:hover { color: var(--maya-soft); border-color: var(--maya); }
-.maya-chess-board { width: min(430px, 100%); aspect-ratio: 1; display: grid; grid-template-columns: repeat(8,1fr); border: 7px solid #402f55; box-shadow: 0 14px 36px rgba(0,0,0,.25); }.maya-chess-board button { min-width: 0; padding: 0; border: 0; font-size: clamp(23px, 5.2vw, 43px); line-height: 1; }.maya-chess-board button.light { background: #e4d7c9; }.maya-chess-board button.dark { background: #936f5b; }.maya-chess-board button.selected { box-shadow: inset 0 0 0 4px #f5de75; }.maya-chess-board .white { color: #fffdf2; text-shadow: 0 1px 1px #4c3b30; }.maya-chess-board .black { color: #201821; text-shadow: 0 1px 1px #c7a78c; }
-.maya-game-note { width: min(520px,100%); margin-top: 16px; padding: 11px 12px; display: flex; gap: 8px; align-items: start; border-radius: 12px; color: #c8bfd1; background: rgba(255,255,255,.04); font-size: 11px; line-height: 1.5; }.maya-game-note svg { color: var(--maya); flex: 0 0 auto; }
-.maya-sudoku-board { width: min(450px,100%); display: grid; grid-template-columns: repeat(9,1fr); border: 2px solid #907eb2; background: #e6dbea; }.maya-sudoku-board input { width: 100%; aspect-ratio: 1; padding: 0; text-align: center; outline: 0; border: .5px solid rgba(44,24,62,.25); color: #301d44; background: rgba(255,255,255,.7); font-size: clamp(14px, 3vw, 20px); }.maya-sudoku-board input:nth-child(3n) { border-right-width: 2px; }.maya-sudoku-board input:nth-child(n+19):nth-child(-n+27), .maya-sudoku-board input:nth-child(n+46):nth-child(-n+54) { border-bottom-width: 2px; }.maya-sudoku-board input.given { background: #c9b7d3; font-weight: 800; }.maya-stage-actions { width: min(510px,100%); display: flex; align-items: center; gap: 10px; margin-top: 16px; }.maya-stage-actions span { color: #aaa0b5; font-size: 10px; line-height: 1.45; }
-.maya-difficulty-picker { display: flex; gap: 6px; margin: 0 0 12px; }.maya-difficulty-picker button { padding: 6px 9px; color: #b9afc6; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.035); font-size: 10px; }.maya-difficulty-picker button.active { color: #241a31; border-color: var(--maya); background: var(--maya); }
-.maya-xo-board { width: min(350px,100%); display: grid; grid-template-columns: repeat(3,1fr); border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }.maya-xo-board button { min-height: 98px; border: 1px solid var(--line); color: var(--maya-soft); background: rgba(255,255,255,.035); font-family: Georgia, serif; font-size: 45px; }.maya-xo-board button:hover { background: var(--glow); }
-.maya-chess-board.is-thinking, .maya-xo-board.is-thinking { opacity: .72; pointer-events: none; filter: saturate(.82); }.maya-chess-board button:disabled, .maya-xo-board button:disabled { cursor: wait; }.maya-thinking-note { border: 1px solid color-mix(in srgb, var(--maya) 55%, var(--line)); }.maya-thinking-note svg { animation: maya-think-pulse 900ms ease-in-out infinite; } @keyframes maya-think-pulse { 50% { transform: scale(1.24); opacity: .48; } } @media (prefers-reduced-motion: reduce) { .maya-thinking-note svg { animation: none; } }
-.maya-riddle, .maya-co-watch-empty { width: min(550px,100%); min-height: 280px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 34px; text-align: center; border: 1px solid var(--line); border-radius: 19px; background: rgba(255,255,255,.035); }.maya-riddle > svg, .maya-co-watch-empty svg { color: var(--maya); }.maya-riddle p, .maya-co-watch-empty p { max-width: 430px; color: #d8d1df; font-size: 15px; line-height: 1.6; }.maya-riddle > button, .maya-watch-form button, .maya-inline-form button { border: 0; border-radius: 10px; padding: 10px 13px; color: #251a32; background: linear-gradient(135deg,var(--maya-soft),var(--maya)); font-weight: 750; font-size: 11px; }.maya-riddle button { display: inline-flex; align-items: center; gap: 6px; }.maya-inline-form { display: flex; width: min(360px,100%); gap: 7px; }.maya-inline-form input, .maya-watch-form input, .maya-watch-form textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; outline: 0; resize: vertical; color: white; background: rgba(255,255,255,.055); font-size: 11px; }
-.maya-watch-form { width: min(590px,100%); display: grid; gap: 8px; }.maya-watch-form button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: max-content; }.maya-youtube-frame { width: min(650px,100%); margin-top: 16px; aspect-ratio: 16/9; background: #000; border-radius: 15px; overflow: hidden; }.maya-youtube-frame iframe { width: 100%; height: 100%; border: 0; }.maya-co-watch-empty { margin-top: 16px; min-height: 250px; }
-.maya-ludo-board { width: min(560px,100%); display: grid; grid-template-columns: minmax(100px,1fr) 1.7fr minmax(100px,1fr); gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.018)); }.ludo-home { display: grid; grid-template-columns: repeat(2,1fr); gap: 7px; align-content: center; padding: 11px; border-radius: 14px; text-align: center; }.ludo-home strong { grid-column: 1/-1; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }.ludo-home button, .ludo-home span { position: relative; min-height: 43px; border: 1px solid transparent; border-radius: 11px; font-size: 23px; line-height: 1; }.ludo-home small { position: absolute; right: 5px; bottom: 4px; font-size: 8px; }.user-home { background: rgba(255,132,118,.12); color: #ff8a7c; }.user-home button { color: inherit; background: rgba(255,255,255,.04); }.user-home button.legal { border-color: #ffe08a; box-shadow: 0 0 0 2px rgba(255,224,138,.2); cursor: pointer; }.user-home button:disabled { opacity: .62; }.maya-home { background: rgba(108,236,199,.1); color: #78e9c2; }.maya-home span { display: grid; place-items: center; background: rgba(255,255,255,.03); }.ludo-track { display: grid; grid-template-columns: repeat(6,1fr); gap: 3px; padding: 8px; border-radius: 14px; background: rgba(10,8,17,.48); }.ludo-square { position: relative; min-height: 28px; border-radius: 5px; background: rgba(255,255,255,.07); }.ludo-square:nth-child(6n+1), .ludo-square:nth-child(6n) { background: rgba(255,218,129,.14); }.ludo-square i { position: absolute; width: 12px; height: 12px; border: 2px solid #150f1d; border-radius: 50%; }.ludo-square .user-token { left: 4px; top: 4px; background: #ff8a7c; }.ludo-square .maya-token { right: 4px; bottom: 4px; background: #78e9c2; }
-.maya-snakes-board { width: min(560px,100%); display: grid; grid-template-columns: repeat(10,1fr); gap: 2px; padding: 7px; border: 1px solid var(--line); border-radius: 15px; background: #17213c; }.snake-square { position: relative; min-height: 37px; padding: 4px; color: rgba(255,255,255,.52); border-radius: 4px; background: #25345b; font-size: 8px; }.snake-square:nth-child(10n+1), .snake-square:nth-child(10n+4), .snake-square:nth-child(10n+7) { background: #314775; }.snake-square em { position: absolute; right: 3px; bottom: 2px; display: flex; gap: 2px; font-style: normal; font-size: 15px; }.snake-square em::first-letter { color: #ff8a7c; }.snake-square em { color: #78e9c2; }
-.maya-connect-four { width: min(500px,100%); display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; padding: 8px; border: 7px solid #304d88; border-radius: 17px; background: #203a70; box-shadow: inset 0 0 30px rgba(7,15,41,.4); }.maya-connect-four button { aspect-ratio: 1; min-width: 0; padding: 4px; border: 0; border-radius: 50%; background: #102348; }.maya-connect-four button:hover:not(:disabled) { background: #193568; }.maya-connect-four i { display: block; width: 100%; height: 100%; border-radius: 50%; background: #dce5f4; box-shadow: inset 0 -3px 0 rgba(0,0,0,.14); }.maya-connect-four i.user-disc { background: #f7c64c; }.maya-connect-four i.maya-disc { background: #76e0c0; }.maya-connect-four.is-thinking, .maya-ludo-board.is-thinking, .maya-snakes-board.is-thinking { opacity: .72; pointer-events: none; filter: saturate(.82); }
-.maya-2048-score { display: inline-flex; flex-direction: column; min-width: 94px; margin-bottom: 11px; padding: 7px 12px; border-radius: 10px; color: #d8d1df; background: rgba(255,255,255,.07); }.maya-2048-score span { color: var(--maya); font-size: 8px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }.maya-2048-score strong { font-size: 20px; }.maya-2048-board { width: min(430px,100%); display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; padding: 8px; border-radius: 16px; background: #3a3146; }.maya-2048-board div { display: grid; aspect-ratio: 1; place-items: center; border-radius: 10px; color: #382942; background: rgba(255,255,255,.11); font-size: clamp(18px,4vw,29px); font-weight: 850; }.maya-2048-board div[data-value="2"] { background: #eadccd; }.maya-2048-board div[data-value="4"] { background: #d9b58c; }.maya-2048-board div[data-value="8"] { color:white; background: #d07d5b; }.maya-2048-board div[data-value="16"] { color:white; background: #b65d68; }.maya-2048-board div[data-value="32"], .maya-2048-board div[data-value="64"] { color:white; background: #8e578d; }.maya-2048-board div[data-value="128"], .maya-2048-board div[data-value="256"], .maya-2048-board div[data-value="512"], .maya-2048-board div[data-value="1024"], .maya-2048-board div[data-value="2048"] { color:#27303d; background: #e7cf65; }.maya-2048-controls { display: grid; grid-template-columns: repeat(3,42px); grid-template-areas: ". up ." "left down right"; gap: 5px; width:max-content; margin: 13px 0; }.maya-2048-controls button { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; color: #eee9f3; background: rgba(255,255,255,.05); font-size: 18px; }.maya-2048-controls button:nth-child(1){grid-area:up}.maya-2048-controls button:nth-child(2){grid-area:left}.maya-2048-controls button:nth-child(3){grid-area:down}.maya-2048-controls button:nth-child(4){grid-area:right}.maya-2048-controls button:hover { color:#252032; background:var(--maya); }
-.maya-social-card { width: min(550px,100%); min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; padding: 32px; border: 1px solid var(--line); border-radius: 19px; text-align:center; background: radial-gradient(circle at 50% 0,var(--glow),transparent 58%),rgba(255,255,255,.025); }.maya-social-card > svg { color:var(--maya); }.maya-social-card p { max-width: 450px; margin:0; color:#e5deeb; font-size:16px; line-height:1.6; }.maya-social-card > div { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }.maya-social-card > div button, .maya-discuss-button { padding:10px 12px; border:1px solid var(--line); border-radius:10px; color:#ddd5e6; background:rgba(255,255,255,.05); font-size:11px; }.maya-social-card > div button.selected, .maya-social-card > div button:hover { color:#282033; border-color:var(--maya); background:var(--maya); }.maya-discuss-button { color:#252032; border:0; background:linear-gradient(135deg,var(--maya-soft),var(--maya)); font-weight:800; }
-@media (max-width: 680px) { .maya-ludo-board { grid-template-columns: 1fr 1fr; }.ludo-track { grid-column: 1 / -1; order: 1; }.maya-activity-backdrop { padding: 0; }.maya-activity-modal { max-height: 100dvh; border-radius: 0; }.maya-activity-modal > header { padding: 26px 20px 18px; }.maya-activity-layout { grid-template-columns: 1fr; }.maya-activity-layout > nav { grid-template-columns: repeat(4,1fr); overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }.maya-activity-layout > nav button { flex-direction: column; justify-content: center; gap: 3px; padding: 7px 2px; font-size: 9px; text-align: center; }.maya-game-stage { padding: 20px; }.maya-riddle, .maya-co-watch-empty { padding: 24px 16px; min-height: 230px; }.maya-activity-modal h2 { font-size: 23px; }.maya-xo-board button { min-height: 78px; } }
+.maya-activity-modal { position: relative; width: min(960px, 100%); height: min(780px, calc(100dvh - 32px)); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: var(--shadow); }
+.maya-activity-modal > header { padding: 20px 28px; border-bottom: 1px solid var(--line); }
+.maya-activity-modal > header h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.015em; }
+.maya-activity-modal > .maya-close { top: 14px; }
+.maya-activity-layout { min-height: 0; display: grid; grid-template-columns: 204px minmax(0, 1fr); }
+.maya-activity-layout > nav { display: grid; align-content: start; gap: 2px; padding: 14px 12px; overflow-y: auto; border-right: 1px solid var(--line); background: var(--side); }
+.maya-activity-layout > nav button { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; }
+.maya-activity-layout > nav svg { flex: none; color: var(--muted); }
+.maya-activity-layout > nav button:hover { background: var(--hover); }
+.maya-activity-layout > nav button.active { background: var(--tint); font-weight: 600; }
+.maya-activity-layout > nav button.active svg { color: var(--accent); }
+.maya-game-stage { min-width: 0; padding: 24px 28px 32px; overflow-y: auto; }
+
+.maya-stage-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.maya-stage-heading h3 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; }
+.maya-stage-heading p { margin: 2px 0 0; color: var(--muted); }
+.maya-stage-heading > button, .maya-stage-actions button, .maya-difficulty-picker button, .maya-social-card > div button, .maya-discuss-button, .maya-riddle > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-weight: 500; }
+:is(.maya-stage-heading > button, .maya-stage-actions button, .maya-difficulty-picker button, .maya-social-card > div button, .maya-discuss-button, .maya-riddle > button):hover:not(:disabled) { background: var(--hover); }
+.maya-stage-actions { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.maya-stage-actions button, .maya-watch-form button, .maya-inline-form button { border: 0; background: var(--fill); color: #fff; font-weight: 600; }
+.maya-stage-actions button:hover:not(:disabled) { background: var(--fill); filter: brightness(.93); }
+.maya-stage-actions span { color: var(--muted); font-size: 14px; }
+.maya-game-note { max-width: 560px; margin-top: 16px; padding: 12px 16px; border-radius: 12px; background: var(--side); }
+.maya-thinking-note { color: var(--muted); }
+.maya-game-discuss { margin-top: 12px; }
+.is-thinking { opacity: .7; pointer-events: none; }
+.is-thinking button:disabled { opacity: 1; }
+
+.maya-chess-board { width: min(440px, 100%); aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, 1fr); overflow: hidden; border-radius: 10px; }
+.maya-chess-board button { min-width: 0; aspect-ratio: 1; padding: 0; border: 0; font: 400 clamp(24px, 6vw, 38px)/1 "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif; font-variant-emoji: text; }
+.maya-chess-board button.light { background: #f0e6e1; }
+.maya-chess-board button.dark { background: #b98f84; }
+.maya-chess-board button.selected { box-shadow: inset 0 0 0 4px #e8a92f; }
+.maya-chess-board .white { color: #fff; -webkit-text-stroke: 3px #2b2324; paint-order: stroke fill; }
+.maya-chess-board .black { color: #2b2324; }
+
+.maya-xo-board { width: min(330px, 100%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.maya-xo-board button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 14px; background: var(--panel); color: var(--ink); font-size: 44px; font-weight: 600; line-height: 1; }
+.maya-xo-board button:disabled { opacity: 1; }
+.maya-xo-board button:hover:not(:disabled) { background: var(--hover); }
+.maya-xo-board button[aria-label$="X"] { color: var(--accent); }
+
+.maya-difficulty-picker { display: flex; gap: 8px; margin-bottom: 16px; }
+.maya-difficulty-picker button.active { border-color: var(--accent); background: var(--tint); font-weight: 600; }
+.maya-sudoku-board { width: min(430px, 100%); display: grid; grid-template-columns: repeat(9, 1fr); overflow: hidden; border: 2px solid var(--ink); border-radius: 10px; }
+.maya-sudoku-board input { width: 100%; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--accent); font-size: clamp(15px, 4vw, 20px); text-align: center; }
+.maya-sudoku-board input:nth-child(3n):not(:nth-child(9n)) { border-right: 2px solid var(--ink); }
+.maya-sudoku-board input:nth-child(9n) { border-right: 0; }
+.maya-sudoku-board input:is(:nth-child(n+19):nth-child(-n+27), :nth-child(n+46):nth-child(-n+54)) { border-bottom: 2px solid var(--ink); }
+.maya-sudoku-board input:nth-child(n+73) { border-bottom: 0; }
+.maya-sudoku-board input.given { background: var(--panel); color: var(--ink); font-weight: 600; }
+.maya-sudoku-board input:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--accent); }
+
+.maya-ludo-board { width: min(580px, 100%); display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 12px; }
+.ludo-home { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 8px; padding: 14px; border-radius: 14px; background: var(--side); text-align: center; }
+.ludo-home strong { grid-column: 1 / -1; font-weight: 600; }
+.ludo-home button, .ludo-home span { position: relative; min-height: 48px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: var(--bg); font-size: 24px; line-height: 46px; }
+.ludo-home button:disabled { opacity: 1; }
+.user-home button { color: var(--you); } .maya-home span { color: var(--her); }
+.ludo-home button.legal { border-color: var(--you); box-shadow: inset 0 0 0 1px var(--you); }
+.ludo-home small { position: absolute; right: 6px; bottom: 3px; color: var(--muted); font-size: 11px; line-height: 1.2; }
+.ludo-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.ludo-square { position: relative; min-height: 34px; border-radius: 7px; background: var(--panel); }
+.ludo-square i, .snake-square i { width: 13px; height: 13px; border: 2px solid var(--bg); border-radius: 50%; }
+.ludo-square i { position: absolute; }
+.user-token { background: var(--you); } .maya-token { background: var(--her); }
+.ludo-square .user-token { top: 3px; left: 3px; } .ludo-square .maya-token { right: 3px; bottom: 3px; }
+
+.maya-snakes-board { width: min(490px, 100%); display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.snake-square { position: relative; min-width: 0; aspect-ratio: 1; padding: 3px 5px; border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 11px; line-height: 1.3; }
+.snake-square small { display: block; color: var(--ink); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.snake-square.ladder { background: color-mix(in srgb, #e8a92f 28%, var(--bg)); }
+.snake-square.snake { background: color-mix(in srgb, #a3527c 24%, var(--bg)); }
+.snake-square em { position: absolute; right: 2px; bottom: 2px; display: flex; }
+
+.maya-connect-four { width: min(460px, 100%); display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 10px; border-radius: 16px; background: var(--panel); }
+.maya-connect-four button { min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--bg); }
+.maya-connect-four button:disabled { opacity: 1; }
+.maya-connect-four button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #e8a92f; }
+.maya-connect-four i { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.maya-connect-four .user-disc { background: #e8a92f; } .maya-connect-four .maya-disc { background: var(--her); }
+
+.maya-2048-score { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; color: var(--muted); }
+.maya-2048-score strong { color: var(--ink); font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.maya-2048-board { width: min(380px, 100%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px; border-radius: 16px; background: var(--panel); }
+.maya-2048-board div { aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; background: var(--hover); color: #2b2324; font-size: clamp(20px, 5vw, 28px); font-weight: 650; }
+.maya-2048-board [data-value="2"] { background: #fbf3ec; } .maya-2048-board [data-value="4"] { background: #f6dfc9; }
+.maya-2048-board [data-value="8"] { background: #f3bd94; } .maya-2048-board [data-value="16"] { background: #ee9a72; }
+.maya-2048-board [data-value="32"] { background: #c74c35; color: #fff; } .maya-2048-board [data-value="64"] { background: #b4235a; color: #fff; }
+.maya-2048-board :is([data-value="128"], [data-value="256"], [data-value="512"]) { background: #7d2f56; color: #fff; }
+.maya-2048-board :is([data-value="1024"], [data-value="2048"]) { background: #e8a92f; font-size: clamp(16px, 4vw, 23px); }
+.maya-2048-controls { width: max-content; display: grid; grid-template: ". up ." 44px "left down right" 44px / 48px 48px 48px; gap: 6px; margin-top: 14px; }
+.maya-2048-controls button { border: 0; border-radius: 10px; background: var(--panel); font-size: 18px; }
+.maya-2048-controls button:hover { background: var(--hover); }
+.maya-2048-controls button:nth-child(1) { grid-area: up; } .maya-2048-controls button:nth-child(2) { grid-area: left; } .maya-2048-controls button:nth-child(3) { grid-area: down; } .maya-2048-controls button:nth-child(4) { grid-area: right; }
+
+.maya-riddle, .maya-social-card, .maya-co-watch-empty { max-width: 560px; min-height: 250px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px; border-radius: 16px; background: var(--side); text-align: center; }
+:is(.maya-riddle, .maya-social-card, .maya-co-watch-empty) > svg { display: none; }
+:is(.maya-riddle, .maya-social-card) p { max-width: 32ch; margin: 0; font-size: 20px; font-weight: 500; line-height: 1.4; text-wrap: balance; }
+.maya-co-watch-empty p { max-width: 42ch; margin: 0; color: var(--muted); }
+.maya-riddle > button, .maya-social-card > div button { background: var(--bg); }
+.maya-social-card > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.maya-social-card > div button.selected { border-color: var(--accent); background: var(--tint); font-weight: 600; }
+.maya-inline-form { width: min(340px, 100%); display: flex; gap: 8px; }
+.maya-inline-form input, .maya-watch-form :is(input, textarea) { width: 100%; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.maya-inline-form button, .maya-watch-form button { display: inline-flex; align-items: center; gap: 8px; flex: none; width: max-content; min-height: 44px; padding: 0 18px; border-radius: 10px; }
+.maya-watch-form { max-width: 620px; display: grid; gap: 10px; }
+.maya-youtube-frame { max-width: 620px; margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
+.maya-youtube-frame iframe { width: 100%; height: 100%; border: 0; }
+.maya-co-watch-empty { max-width: 620px; margin-top: 18px; }
+
+@media (max-width: 760px) {
+  .maya-modal-backdrop.maya-activity-backdrop { padding: 0; }
+  .maya-activity-modal { height: 100dvh; border-radius: 0; }
+  .maya-activity-modal > header { padding: 18px; }
+  .maya-activity-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .maya-activity-layout > nav { display: flex; gap: 6px; padding: 10px 14px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .maya-activity-layout > nav button { flex: none; white-space: nowrap; }
+  .maya-game-stage { padding: 20px 14px 32px; }
+  .maya-ludo-board { grid-template-columns: 1fr 1fr; }
+  .ludo-track { grid-column: 1 / -1; order: 1; }
+  .maya-snakes-board { gap: 2px; }
+  .snake-square { padding: 1px 2px; font-size: 9px; }
+  .snake-square small { font-size: 9px; }
+  .maya-riddle, .maya-social-card, .maya-co-watch-empty { padding: 28px 18px; }
+}
