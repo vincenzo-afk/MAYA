@@ -212,6 +212,8 @@ const normalizeToolChoice = (
   return toolChoice;
 };
 
+const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+
 const usesGroq = () => ENV.groqApiKey.trim().length > 0;
 
 const resolveApiUrl = () => {
@@ -303,7 +305,7 @@ const computeBackoffDelay = (
   return Math.min(Math.max(jittered, retryAfterMs ?? 0), RETRY_MAX_DELAY_MS);
 };
 
-// Retries non-2xx responses and network errors with exponential backoff, then
+// Retries rate limits, timeouts, server errors and network errors with exponential backoff, then
 // returns the final Response so callers keep their existing error handling.
 const fetchWithBackoff = async (
   url: string,
@@ -314,7 +316,8 @@ const fetchWithBackoff = async (
   for (let attempt = 0; attempt <= RETRY_MAX_RETRIES; attempt++) {
     try {
       const response = await fetch(url, init);
-      if (response.ok || attempt === RETRY_MAX_RETRIES) {
+      const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+      if (response.ok || !retryable || attempt === RETRY_MAX_RETRIES) {
         return response;
       }
 
@@ -402,7 +405,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   const resolvedModel = model ?? (usesGroq()
     ? normalizedResponseFormat?.type === "json_schema"
       ? "openai/gpt-oss-20b"
-      : "llama-3.3-70b-versatile"
+      : GROQ_CHAT_MODEL
     : undefined);
   if (resolvedModel) payload.model = resolvedModel;
 
@@ -436,8 +439,10 @@ export async function invokeLLMStream(params: Pick<InvokeParams, "messages" | "m
     messages: params.messages.map(normalizeMessage),
     stream: true,
   };
-  const resolvedModel = params.model ?? (usesGroq() ? "llama-3.3-70b-versatile" : undefined);
+  const resolvedModel = params.model ?? (usesGroq() ? GROQ_CHAT_MODEL : undefined);
   if (resolvedModel) payload.model = resolvedModel;
+  // Reasoning shares the token budget, so keep it short for quick conversational replies.
+  if (resolvedModel === GROQ_CHAT_MODEL) payload.reasoning_effort = "low";
   const maxTokens = params.max_tokens ?? params.maxTokens;
   if (typeof maxTokens === "number") payload.max_tokens = maxTokens;
 

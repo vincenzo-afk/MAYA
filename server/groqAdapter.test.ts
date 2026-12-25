@@ -22,7 +22,7 @@ describe("Groq LLM adapter", () => {
       })
     );
     expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toMatchObject({
-      model: "llama-3.3-70b-versatile",
+      model: "openai/gpt-oss-120b",
       stream: true,
     });
   });

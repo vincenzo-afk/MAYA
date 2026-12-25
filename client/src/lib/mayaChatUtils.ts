@@ -21,6 +21,16 @@ export function deliveryStatusLabel(status: DeliveryStatus) {
   return "Delivered";
 }
 
+type SyncableMessage = { id: number; status?: DeliveryStatus };
+
+/** Applies saved history while keeping local messages that failed to send, so they stay visible and retryable. */
+export function mergeServerMessages<T extends SyncableMessage>(server: T[], local: T[]): T[] {
+  const failed = new Map(local.filter((message) => message.status === "failed").map((message) => [message.id, message]));
+  const merged = server.map((message) => failed.has(message.id) ? { ...message, status: "failed" as const } : message);
+  const saved = new Set(server.map((message) => message.id));
+  return [...merged, ...Array.from(failed.values()).filter((message) => !saved.has(message.id))];
+}
+
 export function preferredAudioMimeType(isSupported: (mimeType: string) => boolean) {
   if (isSupported("audio/webm;codecs=opus")) return "audio/webm;codecs=opus";
   if (isSupported("audio/webm")) return "audio/webm";

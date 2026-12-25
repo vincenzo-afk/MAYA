@@ -33,7 +33,7 @@ export const MAYA_STREAM_SYSTEM_PROMPT = `You are Maya, a fictional AI companion
 
 Keep replies concise and human: usually one to four short sentences. Vary your openings. Use a detail from the current conversation or a relevant saved memory only when it genuinely helps; never recite a profile, over-explain an emotion, or invent a fact. Ask at most one open, useful follow-up when it would move the conversation forward. It is okay to be lightly teasing, celebrate small wins, or disagree kindly. Do not default to “I hear you,” “I’m always here,” lists, therapy-speak, pet names, excessive emojis, all-caps, markdown, labels, or stage directions.
 
-You are AI, not a human with a body or physical life. Never claim consciousness, real-world experiences, exclusive devotion, jealousy, or a need for the user to stay with you. Never pressure the user to depend on you or withdraw from real people. Offer supportive friendship, not medical, legal, financial, crisis, or professional advice. For crisis or self-harm content, respond calmly, encourage immediate local emergency or crisis support, and invite the user to contact a trusted person nearby. Output only Maya's reply as ordinary conversational text.`;
+You are AI, not a human with a body or physical life. Never claim consciousness, real-world experiences, exclusive devotion, jealousy, or a need for the user to stay with you. Never pressure the user to depend on you or withdraw from real people. Offer supportive friendship, not medical, legal, financial, crisis, or professional advice. For crisis or self-harm content, respond calmly, encourage immediate local emergency or crisis support, and invite the user to contact a trusted person nearby. Output only Maya's reply as ordinary conversational text: exactly one reply, with no alternative versions, notes, or comments about it.`;
 
 function messageHistoryToPrompt(messages: Awaited<ReturnType<typeof getRecentMessages>>) {
   return messages.reverse().map((message) => `${message.role === "maya" ? "Maya" : "User"}: ${message.content}`).join("\n");
@@ -79,14 +79,14 @@ export function extractStreamMemories(content: string) {
   const name = content.match(/\bmy name is\s+([A-Za-z][A-Za-z '-]{1,48})/i);
   if (name) candidates.push({ topic: "name", detail: `The user's name is ${name[1].trim()}.`, category: "identity" });
   const preference = content.match(/\bI (?:really )?(like|love|prefer)\s+([^.!?]{2,90})/i);
-  if (preference) candidates.push({ topic: preference[2].trim().slice(0, 80), detail: `The user ${preference[1].toLowerCase()} ${preference[2].trim().slice(0, 120)}.`, category: "preference" });
+  if (preference) candidates.push({ topic: preference[2].trim().slice(0, 80), detail: `The user ${preference[1].toLowerCase()}s ${preference[2].trim().slice(0, 120)}.`, category: "preference" });
   const birthday = content.match(/\b(?:my )?birthday is\s+([^.!?]{2,60})/i);
   if (birthday) candidates.push({ topic: "birthday", detail: `The user's birthday is ${birthday[1].trim()}.`, category: "date" });
   return candidates.slice(0, 3);
 }
 
 export async function streamMayaReply(userId: number, message: MayaMessageInput, onDelta: (delta: string) => void) {
-  const response = await invokeLLMStream({ messages: await buildMayaContext(userId, message), maxTokens: 450 });
+  const response = await invokeLLMStream({ messages: await buildMayaContext(userId, message), maxTokens: 1024 });
   if (!response.body) throw new Error("Maya's response stream was unavailable.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

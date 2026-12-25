@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createLocalClient, isLocalStorageMode } from "./localStore";
 
 export type SupabaseServerConfig = {
   url: string;
@@ -32,6 +33,7 @@ let client: SupabaseClient | null = null;
  * Per-user filtering remains enforced in every database helper below this boundary.
  */
 export function getSupabaseServerClient(): SupabaseClient {
+  if (!client && isLocalStorageMode()) client = createLocalClient();
   if (!client) {
     const { url, secretKey } = resolveSupabaseServerConfig();
     client = createClient(url, secretKey, {

@@ -7,7 +7,20 @@ function getClient() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: true } });
 }
 
+/** Reads the fragment Supabase appends to the return address after an email link is opened. */
+export function readEmailLinkState(hash: string): "none" | "ready" | "failed" {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  if (params.has("error") || params.has("error_code")) return "failed";
+  return params.has("access_token") ? "ready" : "none";
+}
+
 export async function completeEmailVerificationFromUrl() {
+  const linkState = readEmailLinkState(window.location.hash);
+  if (linkState === "none") return false;
+  if (linkState === "failed") {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    throw new Error("That email verification link has expired. Request a new one.");
+  }
   const client = getClient();
   const { data } = await client.auth.getSession();
   const accessToken = data.session?.access_token;

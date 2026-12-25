@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { applyUserTicTacToeMove, bestTicTacToeMove, createSudoku, ticTacToeResult } from "../client/src/lib/mayaActivityUtils";
+import { applyUserTicTacToeMove, bestTicTacToeMove, countSudokuSolutions, createMathProblem, createSudoku, mathClue, ticTacToeResult, youtubeId } from "../client/src/lib/mayaActivityUtils";
 import { friendlyChessMove, friendlyConnectFourMove, friendlyLudoToken, friendlyMayaDice, friendlyTicTacToeMove, mayaThinkingDelay, type MayaGameKind } from "../client/src/lib/mayaGamePolicy";
 import { createMayaTurnController } from "../client/src/lib/mayaTurnController";
 import { WOULD_YOU_RATHER_PROMPTS, applyLudoMove, applySnakesLaddersRoll, connectFourDrop, connectFourResult, create2048Board, createConnectFourBoard, createLudoState, createSnakesLaddersState, is2048GameOver, move2048, nextWouldYouRatherIndex, resolveSnakesLaddersSquare } from "../client/src/lib/mayaExpandedGameUtils";
@@ -14,6 +14,33 @@ describe("Maya activity game logic", () => {
 
     expect(countBlanks(easy.board)).toBe(38);
     expect(countBlanks(hard.board)).toBe(56);
+  });
+
+  it("generates a valid Sudoku with exactly one solution at every difficulty", () => {
+    for (const difficulty of ["Easy", "Medium", "Hard"] as const) {
+      const { board, solution, givens } = createSudoku(difficulty);
+      const units = Array.from({ length: 9 }, (_, unit) => [
+        solution[unit],
+        solution.map((row) => row[unit]),
+        Array.from({ length: 9 }, (_, cell) => solution[Math.floor(unit / 3) * 3 + Math.floor(cell / 3)][(unit % 3) * 3 + cell % 3]),
+      ]).flat();
+      units.forEach((unit) => expect(new Set(unit).size).toBe(9));
+      expect(countSudokuSolutions(board.map((row) => [...row]))).toBe(1);
+      board.forEach((row, r) => row.forEach((cell, c) => expect(cell).toBe(givens[r][c] ? solution[r][c] : 0)));
+    }
+    expect(createSudoku("Easy").solution).not.toEqual(createSudoku("Easy").solution);
+  });
+
+  it("offers varied math prompts with a correct clue", () => {
+    expect(createMathProblem(() => 0)).toEqual({ left: 12, right: 3 });
+    expect(createMathProblem(() => .999)).toEqual({ left: 98, right: 9 });
+    expect(mathClue({ left: 27, right: 6 })).toBe("20 × 6 is 120, then add 7 × 6.");
+    expect(mathClue({ left: 40, right: 6 })).toBe("4 × 6 is 24, then add a zero.");
+  });
+
+  it("accepts real YouTube links only", () => {
+    for (const url of ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "https://youtu.be/dQw4w9WgXcQ?si=x", "https://youtube.com/shorts/dQw4w9WgXcQ", "https://m.youtube.com/live/dQw4w9WgXcQ"]) expect(youtubeId(url)).toBe("dQw4w9WgXcQ");
+    for (const url of ["", "nope", "https://example.com/dQw4w9WgXcQ", "https://notyoutu.be/dQw4w9WgXcQ", "https://www.youtube.com/feed"]) expect(youtubeId(url)).toBe("");
   });
 
   it("recognizes tic-tac-toe wins and draws", () => {

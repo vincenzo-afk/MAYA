@@ -18,9 +18,13 @@ const dbMocks = vi.hoisted(() => ({
 
 vi.mock("./db", () => dbMocks);
 vi.mock("./mayaBrain", () => ({ generateMayaReply: vi.fn() }));
-vi.mock("./_core/voiceTranscription", () => ({ transcribeAudio: vi.fn() }));
+vi.mock("./_core/voiceTranscription", async (importOriginal) => ({ ...await importOriginal<typeof import("./_core/voiceTranscription")>(), transcribeAudio: vi.fn() }));
+vi.mock("./storage", () => ({ storagePut: vi.fn(async (key: string) => ({ key, url: `/manus-storage/${key}` })) }));
 
+import { transcribeAudio } from "./_core/voiceTranscription";
+import { generateMayaReply } from "./mayaBrain";
 import { appRouter } from "./routers";
+import { decodeAudioDataUrl } from "./routers/maya";
 import type { TrpcContext } from "./_core/context";
 
 function caller() {
@@ -55,6 +59,23 @@ describe("Maya protected companion APIs", () => {
 
     await expect(caller().maya.sendMedia({ type: "sticker", sticker: "🌷" })).resolves.toEqual(message);
     expect(dbMocks.createMessage).toHaveBeenCalledWith(expect.objectContaining({ userId: 42, role: "user", kind: "activity", content: "Sticker: 🌷" }));
+  });
+
+  it.each([
+    ["audio/webm;codecs=opus", "audio/webm", "note.webm"],
+    ["audio/mp4", "audio/mp4", "note.m4a"],
+  ])("accepts a voice note recorded as %s", async (recorded, mimeType, fileName) => {
+    vi.mocked(transcribeAudio).mockResolvedValue({ task: "transcribe", language: "en", duration: 1, text: " hello ", segments: [] });
+    vi.mocked(generateMayaReply).mockResolvedValue({ reply: "Hi!", emotion: { label: "calm", intensity: 2, userMood: "steady" }, memoryCandidates: [] });
+    dbMocks.createMessage.mockImplementation(async (message) => message);
+
+    const result = await caller().maya.processVoiceNote({ audioData: `data:${recorded};base64,${"QUJD".repeat(12)}`, fileName: "note.webm" });
+    expect(result).toMatchObject({ transcript: "hello", userMessage: { userId: 42, kind: "voice", content: "hello" } });
+    expect(transcribeAudio).toHaveBeenCalledWith(expect.objectContaining({ mimeType, fileName }));
+  });
+
+  it("rejects uploads that are not audio", () => {
+    expect(() => decodeAudioDataUrl("data:text/html;base64,QUJD")).toThrow("could not be read");
   });
 
   it("passes reactions only through the current user's message scope", async () => {

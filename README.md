@@ -137,6 +137,18 @@ Create environment variables in the local development environment or your deploy
 
 The `VITE_` variables are included in the browser bundle and must therefore contain only publishable values. [1] [5] [7] [8]
 
+### Run everything locally
+
+Local mode needs only a Groq key. Create a `.env` file, which Git ignores:
+
+```bash
+GROQ_API_KEY=your-groq-key
+JWT_SECRET=any-long-random-string
+MAYA_STORAGE=local
+```
+
+Accounts, chats, memories, and voice notes are stored in `.maya-data/` (change it with `MAYA_DATA_DIR`). Message text and voice notes are still sent to Groq to produce replies and transcripts. Entering an email address signs in immediately, without verification, so the server accepts connections from this computer only. Do not use local mode for a hosted deployment.
+
 ### Database migrations
 
 The repository tracks PostgreSQL schema and Drizzle migrations. With a valid `DATABASE_URL`, run:
@@ -144,6 +156,8 @@ The repository tracks PostgreSQL schema and Drizzle migrations. With a valid `DA
 ```bash
 pnpm db:push
 ```
+
+Before using voice notes, create a **private** Supabase Storage bucket named `maya-media`; migrations do not create it.
 
 The runtime data-access layer uses Supabase’s server client and the tables defined in [`drizzle/schema.ts`](./drizzle/schema.ts). [3] [7]
 
@@ -192,8 +206,8 @@ The application exposes an Express HTTP surface and a tRPC API. Protected proced
 | ------ | --------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST` | `/api/auth/request-email-verification`  | Public                       | Accepts `{ "email": "person@example.com" }`, validates and normalizes the address, and requests a Supabase email link.                   |
 | `POST` | `/api/auth/complete-email-verification` | Access token in request body | Accepts `{ "accessToken": "..." }`, validates the Supabase user, sets the signed Maya session cookie, and returns `{ "success": true }`. |
-| `POST` | `/api/maya/stream`                      | First-party Maya session     | Accepts `{ "content": "..." }` with 1–4,000 characters and streams `user`, `delta`, `done`, or `error` SSE events.                       |
-| `GET`  | `/manus-storage/*`                      | Server-side storage access   | Redirects to a signed storage URL for the requested key.                                                                                 |
+| `POST` | `/api/maya/stream`                      | First-party Maya session     | Accepts `{ "content": "..." }` with 1–4,000 characters, plus an optional `retryMessageId`, and streams `user`, `delta`, `done`, or `error` SSE events. |
+| `GET`  | `/manus-storage/*`                      | First-party Maya session     | Redirects to a signed storage URL for media owned by the signed-in user; other keys return 404.                                          |
 
 Example email-link request:
 

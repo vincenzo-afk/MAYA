@@ -6,7 +6,7 @@ import { MayaContextDrawer } from "@/components/MayaContextDrawer";
 import { trpc } from "@/lib/trpc";
 import { shouldUseMayaAvatarFallback } from "@/lib/mayaAvatarUtils";
 import { closeMayaCall, prepareMayaListening, resolveMayaRecognition, stopMayaListening } from "@/lib/mayaCallControls";
-import { applyMayaTheme, canSpeakWith, deliveryStatusLabel, MAYA_VOICE_STYLES, preferredAudioMimeType, safelyCancelSpeech, selectedVoiceSettings, shouldVisuallyGroupMessages } from "@/lib/mayaChatUtils";
+import { applyMayaTheme, canSpeakWith, deliveryStatusLabel, mergeServerMessages, MAYA_VOICE_STYLES, preferredAudioMimeType, safelyCancelSpeech, selectedVoiceSettings, shouldVisuallyGroupMessages } from "@/lib/mayaChatUtils";
 import {
   ArrowUp,
   CheckCheck,
@@ -17,6 +17,7 @@ import {
   Info,
   Lightbulb,
   Loader2,
+  LogOut,
   MessageCircleHeart,
   Mic,
   MicOff,
@@ -110,7 +111,7 @@ function Avatar({ src, mood = "calm", size = "md" }: { src?: string | null; mood
 }
 
 export default function MayaCompanion() {
-  const { user, loading, isAuthenticated } = useAuth();
+  const { user, loading, isAuthenticated, logout } = useAuth();
   const utils = trpc.useUtils();
   const bootstrap = trpc.maya.bootstrap.useQuery(undefined, { enabled: isAuthenticated });
   const [messages, setMessages] = useState<LocalMessage[]>([]);
@@ -126,7 +127,7 @@ export default function MayaCompanion() {
   const [selectedTheme, setSelectedTheme] = useState<ThemeName>("violet");
   const [isRecording, setIsRecording] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [failedText, setFailedText] = useState<string | null>(null);
+  const [failedSend, setFailedSend] = useState<{ text: string; messageId: number } | null>(null);
   const [reactionTarget, setReactionTarget] = useState<number | null>(null);
   const [callTranscript, setCallTranscript] = useState("");
   const [isListening, setIsListening] = useState(false);
@@ -142,8 +143,11 @@ export default function MayaCompanion() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recognitionRef = useRef<any>(null);
+  const isStreamingRef = useRef(false);
+  const callOpenRef = useRef(false);
   const streamTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const memoriesQuery = trpc.maya.memories.useQuery(undefined, { enabled: isAuthenticated && activePanel === "memories" });
   const voiceMutation = trpc.maya.processVoiceNote.useMutation();
   const reactionMutation = trpc.maya.setReaction.useMutation();
   const mediaMutation = trpc.maya.sendMedia.useMutation();
@@ -158,8 +162,11 @@ export default function MayaCompanion() {
   const userFirstName = user?.name?.split(" ")[0] || "there";
   const chatPreview = messages.length ? messages[messages.length - 1].content || "Maya is writing…" : "Tap to start a private conversation";
 
+  const setStreaming = (streaming: boolean) => { isStreamingRef.current = streaming; setIsStreaming(streaming); };
+  useEffect(() => { callOpenRef.current = showCall; }, [showCall]);
   useEffect(() => {
-    if (bootstrap.data?.messages) setMessages(bootstrap.data.messages as LocalMessage[]);
+    // A refetch that lands mid-reply would erase the message being streamed; the reply refreshes history when it ends.
+    if (bootstrap.data?.messages && !isStreamingRef.current) setMessages((current) => mergeServerMessages(bootstrap.data.messages as LocalMessage[], current));
     if (bootstrap.data?.preferences) {
       setVoiceStyle(bootstrap.data.preferences.voiceStyle);
       const theme = bootstrap.data.preferences.theme as ThemeName;
@@ -204,11 +211,12 @@ export default function MayaCompanion() {
     if (preferredVoice) utterance.voice = preferredVoice;
     utterance.onstart = () => setCallStatus("speaking");
     utterance.onend = () => setCallStatus("ready");
+    utterance.onerror = () => setCallStatus("ready");
     synthesis.speak(utterance);
   };
 
   const streamMayaMessage = (message: LocalMessage, speakAfter = false) => {
-    setIsStreaming(true);
+    setStreaming(true);
     const fullText = message.content;
     setMessages((current) => [...current, { ...message, content: "" }]);
     let position = 0;
@@ -216,7 +224,7 @@ export default function MayaCompanion() {
       position = Math.min(fullText.length, position + Math.max(2, Math.ceil(fullText.length / 58)));
       setMessages((current) => current.map((item) => item.id === message.id ? { ...item, content: fullText.slice(0, position) } : item));
       if (position < fullText.length) streamTimerRef.current = setTimeout(tick, 22);
-      else { setIsStreaming(false); if (speakAfter) speak(fullText); }
+      else { setStreaming(false); if (speakAfter) speak(fullText); void utils.maya.bootstrap.invalidate(); }
     };
     tick();
   };
@@ -224,22 +232,22 @@ export default function MayaCompanion() {
   const addReplyPair = (result: { userMessage: LocalMessage; mayaMessage: LocalMessage }, speakAfter = false) => {
     setMessages((current) => [...current, result.userMessage]);
     streamMayaMessage(result.mayaMessage, speakAfter);
-    utils.maya.bootstrap.invalidate();
   };
 
-  const submitMessage = async (content = messageText, speakAfter = false) => {
+  const submitMessage = async (content = messageText, speakAfter = false, retryMessageId?: number) => {
     const trimmed = content.trim();
-    if (!trimmed || isStreaming) return;
+    if (!trimmed || isStreamingRef.current) return;
     const optimisticId = -Date.now();
     const optimisticMessage: LocalMessage = { id: optimisticId, role: "user", kind: "text", content: trimmed, createdAt: new Date(), status: "pending" };
-    setMessageText("");
-    setFailedText(null);
-    setMessages((current) => [...current, optimisticMessage]);
-    setIsStreaming(true);
+    let userMessageId = optimisticId;
+    if (content === messageText) setMessageText("");
+    setFailedSend(null);
+    setMessages((current) => [...current.filter((item) => item.id !== retryMessageId), optimisticMessage]);
+    setStreaming(true);
     if (showCall) setCallStatus("thinking");
     let assistantStarted = false;
     try {
-      const response = await fetch("/api/maya/stream", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: trimmed }) });
+      const response = await fetch("/api/maya/stream", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: trimmed, ...(retryMessageId && retryMessageId > 0 ? { retryMessageId } : {}) }) });
       if (!response.ok || !response.body) throw new Error((await response.json().catch(() => ({ error: "Maya needs a moment." }))).error);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -251,6 +259,7 @@ export default function MayaCompanion() {
         if (!event || !data) return;
         let payload: any;
         try { payload = JSON.parse(data); } catch { throw new Error("Maya sent an incomplete reply. Please try again."); }
+        if (event === "user") userMessageId = payload.id;
         if (event === "user") setMessages((current) => current.map((item) => item.id === optimisticId ? payload as LocalMessage : item));
         if (event === "delta") {
           if (!assistantStarted) {
@@ -273,17 +282,20 @@ export default function MayaCompanion() {
       const finalReply = completedReply as LocalMessage | null;
       if (finalReply) {
         setMessages((current) => assistantStarted ? current.map((message) => message.id === optimisticId - 1 ? finalReply : message) : [...current, finalReply]);
-        if (speakAfter) speak(finalReply.content);
+        if (speakAfter && callOpenRef.current) { setCallStatus("ready"); speak(finalReply.content); }
       } else if (!assistantStarted) throw new Error("Maya's reply did not complete. Please try again.");
       if (showCall) setCallTranscript("");
-      utils.maya.bootstrap.invalidate();
+      setStreaming(false);
+      void utils.maya.bootstrap.invalidate();
+      void utils.maya.memories.invalidate();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Maya needs a moment. Please try again.";
-      setMessages((current) => current.map((item) => item.id === optimisticId ? { ...item, status: "failed" } : item));
-      setFailedText(trimmed);
+      const failedId = userMessageId;
+      setMessages((current) => current.filter((item) => item.id !== optimisticId - 1).map((item) => item.id === failedId ? { ...item, status: "failed" } : item));
+      setFailedSend({ text: trimmed, messageId: failedId });
       toast.error(message);
       setCallStatus("ready");
-    } finally { setIsStreaming(false); }
+    } finally { setStreaming(false); }
   };
 
   const reactToMessage = (messageId: number, emoji: string) => {
@@ -301,13 +313,13 @@ export default function MayaCompanion() {
   };
 
   const startDailyCheckIn = () => {
+    if (isStreamingRef.current) { toast.info("Let Maya finish her reply first."); return; }
     const checkInDate = new Date().toISOString().slice(0, 10);
     dailyCheckInMutation.mutate({ checkInDate }, {
       onSuccess: ({ created }) => {
         if (!created) { toast.info("You’ve already opened today’s gentle check-in."); return; }
         setActivePanel("mood");
         void submitMessage("Maya, it’s my daily check-in. Please ask me one warm, thoughtful question about how I’m feeling today, then listen without rushing me.");
-        utils.maya.bootstrap.invalidate();
       },
       onError: (error) => toast.error(error.message || "Today’s check-in could not be opened."),
     });
@@ -393,20 +405,29 @@ export default function MayaCompanion() {
       if (event.results[event.results.length - 1]?.isFinal && transcript.trim()) { setIsListening(false); void submitMessage(transcript, true); }
     };
     recognition.onerror = () => { setIsListening(false); setCallStatus("ready"); toast.error("I couldn't hear that clearly. Try once more?"); };
-    recognition.onend = () => setIsListening(false);
+    recognition.onend = () => { setIsListening(false); setCallStatus((status) => status === "listening" ? "ready" : status); };
     recognitionRef.current = recognition;
     recognition.start();
   };
 
-  const drawerContent = activePanel !== "chat" ? <MayaContextDrawer panel={activePanel} messages={bootstrap.data?.messages || []} moodEntries={bootstrap.data?.mood?.slice(0, 14) || []} sessions={bootstrap.data?.dailyCheckIns || []} onDailyCheckIn={startDailyCheckIn} /> : null;
+  const drawerContent = activePanel !== "chat" ? <MayaContextDrawer panel={activePanel} memories={memoriesQuery.data || []} memoryStatus={memoriesQuery.isLoading ? "loading" : memoriesQuery.isError ? "error" : "ready"} moodEntries={bootstrap.data?.mood?.slice(0, 14) || []} sessions={bootstrap.data?.dailyCheckIns || []} onDailyCheckIn={startDailyCheckIn} /> : null;
+
+  const signOut = async () => {
+    try {
+      await logout();
+      // A full reload clears every private message and cached query held in memory.
+      window.location.assign("/");
+    } catch { toast.error("Maya could not sign you out. Please try again."); }
+  };
 
   const requestEmailVerification = async () => {
     setIsEmailPending(true);
     setEmailStatus(null);
     try {
       const response = await fetch("/api/auth/request-email-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-      const payload = await response.json() as { error?: string };
+      const payload = await response.json() as { error?: string; signedIn?: boolean };
       if (!response.ok) throw new Error(payload.error || "Maya could not send that email.");
+      if (payload.signedIn) { await utils.auth.me.invalidate(); return; }
       setEmailStatus("Check your inbox for Maya’s secure sign-in link.");
     } catch (error) {
       setEmailStatus(error instanceof Error ? error.message : "Maya could not send that email.");
@@ -415,7 +436,7 @@ export default function MayaCompanion() {
     }
   };
 
-  if (isAuthenticated && loading) return <div className="maya-loading"><Loader2 className="animate-spin"/><span>Opening Maya…</span></div>;
+  if (loading) return <div className="maya-loading"><Loader2 className="animate-spin"/><span>Opening Maya…</span></div>;
   if (!isAuthenticated) return <main className="maya-landing"><section className="maya-landing-card"><div className="maya-brand"><span className="maya-spark"><Sparkles size={17}/></span> maya</div><div className="maya-hero-content"><Avatar mood="joyful" size="lg"/><div><span className="maya-eyebrow">YOUR COMPANION, AT YOUR PACE</span><h1>A little more <em>seen.</em><br/>A little less alone.</h1><p>Maya is a warm AI companion for real conversations, voice notes, games, and small things worth remembering.</p><button className="maya-primary-button" onClick={() => setShowEmailSignIn(true)}>Meet Maya <ArrowUp size={17}/></button><p className="maya-privacy-note"><Info size={14}/> One secure email link is all you need. Maya is an AI companion, not emergency or professional support.</p></div></div></section>{showEmailSignIn && <div className="maya-modal-backdrop"><section className="maya-modal maya-settings-modal" role="dialog" aria-modal="true" aria-label="Sign in with email"><button className="maya-close" onClick={() => setShowEmailSignIn(false)} aria-label="Close"><X size={18}/></button><span className="maya-eyebrow">ONE PRIVATE SIGN-IN</span><h2>Verify your email</h2><p>We’ll send one secure sign-in link. No passwords and no other login methods.</p><input className="maya-email-input" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" aria-label="Email address"/><button className="maya-primary-button" disabled={isEmailPending || !email.trim()} onClick={() => void requestEmailVerification()}>{isEmailPending ? "Sending…" : "Send secure link"}</button>{emailStatus && <p className="maya-privacy-note">{emailStatus}</p>}</section></div>}</main>;
 
   return <main className="maya-messenger">
@@ -439,7 +460,7 @@ export default function MayaCompanion() {
           {message.kind !== "activity" && <p>{message.content || (message.role === "maya" && isStreaming ? <span className="maya-typing">Maya is typing</span> : "")}</p>}
         </div><div className="maya-message-meta">{message.role === "maya" && message.content && !(isStreaming && index === messages.length - 1) && <button className="maya-listen-button" onClick={() => speak(message.content)} aria-label="Listen to Maya's reply"><Play size={11}/> Listen</button>}<span>{shortTime(message.createdAt)}</span>{message.role === "user" && <span className={message.status === "failed" ? "maya-message-failed" : "maya-delivery"} aria-label={deliveryStatusLabel(message.status)} title={deliveryStatusLabel(message.status)}>{message.status === "pending" ? <Clock3 size={12}/> : message.status === "failed" ? "Not sent" : <CheckCheck size={14}/>}</span>}</div><div className="maya-reactions"><div className="maya-reaction-chips">{message.reactions?.map((reaction, reactionIndex) => <span key={`${reaction}-${reactionIndex}`}>{reaction}</span>)}</div><button className="maya-add-reaction" onClick={() => setReactionTarget(reactionTarget === message.id ? null : message.id)} aria-label="Add reaction" aria-expanded={reactionTarget === message.id}>+</button>{reactionTarget === message.id && <div className="maya-reaction-picker" role="group" aria-label="Choose a reaction">{EMOJI_REACTIONS.map((emoji) => <button key={emoji} onClick={() => reactToMessage(message.id, emoji)} aria-label={`React ${emoji}`}>{emoji}</button>)}</div>}</div></div></article></Fragment>)}
         {voiceMutation.isPending && <div className="maya-pending"><Avatar src={mayaPhoto} mood="curious" size="sm"/><span><i/><i/><i/></span></div>}
-        {failedText && <div className="maya-retry-row"><span>Message not delivered.</span><button onClick={() => void submitMessage(failedText)}>Try again <RotateCcw size={13}/></button></div>}
+        {failedSend && <div className="maya-retry-row"><span>Message not delivered.</span><button onClick={() => void submitMessage(failedSend.text, false, failedSend.messageId)}>Try again <RotateCcw size={13}/></button></div>}
         <div ref={bottomRef}/>
       </div>
 
@@ -448,7 +469,7 @@ export default function MayaCompanion() {
 
     {activePanel !== "chat" && <aside className="maya-context-drawer"><button className="maya-drawer-close" onClick={() => setActivePanel("chat")} aria-label="Close panel"><X size={19}/></button>{drawerContent}</aside>}
 
-    {showSettings && <div className="maya-modal-backdrop" onMouseDown={() => setShowSettings(false)}><section className="maya-modal maya-settings-modal" role="dialog" aria-modal="true" aria-label="Chat settings" onMouseDown={(event) => event.stopPropagation()}><button className="maya-close" onClick={() => setShowSettings(false)} aria-label="Close settings"><X size={18}/></button><div className="maya-drawer-heading"><Settings2 size={18}/><div><h2>Chat settings</h2><p>Personalize Maya’s space without losing sight of the conversation.</p></div></div><div className="maya-settings-section"><span>Theme</span><div className="maya-theme-swatches">{(["violet", "rose", "ocean", "sunset"] as ThemeName[]).map((theme) => <button key={theme} className={`theme-${theme} ${selectedTheme === theme ? "selected" : ""}`} onClick={() => changeTheme(theme)} aria-label={`${theme} theme`} aria-pressed={selectedTheme === theme}/>)}</div></div><div className="maya-settings-section"><span>Maya’s voice</span><button className="maya-setting-row" onClick={() => setShowVoicePicker(true)} aria-haspopup="dialog"><Volume2 size={17}/><span>{MAYA_VOICE_STYLES[voiceStyle].name}</span><ChevronRight size={16}/></button></div><div className="maya-settings-section"><span>Connection</span><button className="maya-setting-row" onClick={() => { setShowSettings(false); setShowConnection(true); }}><MessageCircleHeart size={17}/><span>Conversation tone and little wins</span><ChevronRight size={16}/></button></div><div className="maya-settings-section"><span>Private by design</span><p>Chat history, memories, journal entries, preferences, and activity sessions are scoped to your signed-in account.</p></div></section></div>}
+    {showSettings && <div className="maya-modal-backdrop" onMouseDown={() => setShowSettings(false)}><section className="maya-modal maya-settings-modal" role="dialog" aria-modal="true" aria-label="Chat settings" onMouseDown={(event) => event.stopPropagation()}><button className="maya-close" onClick={() => setShowSettings(false)} aria-label="Close settings"><X size={18}/></button><div className="maya-drawer-heading"><Settings2 size={18}/><div><h2>Chat settings</h2><p>Personalize Maya’s space without losing sight of the conversation.</p></div></div><div className="maya-mobile-only"><div className="maya-settings-section"><span>Your space</span>{([["Memories", Heart, () => setActivePanel("memories")], ["Mood journal", Waves, () => setActivePanel("mood")], ["Daily check-in", Lightbulb, startDailyCheckIn]] as const).map(([label, Icon, open]) => <button key={label} className="maya-setting-row" onClick={() => { setShowSettings(false); open(); }}><Icon size={17}/><span>{label}</span><ChevronRight size={16}/></button>)}</div></div><div className="maya-settings-section"><span>Theme</span><div className="maya-theme-swatches">{(["violet", "rose", "ocean", "sunset"] as ThemeName[]).map((theme) => <button key={theme} className={`theme-${theme} ${selectedTheme === theme ? "selected" : ""}`} onClick={() => changeTheme(theme)} aria-label={`${theme} theme`} aria-pressed={selectedTheme === theme}/>)}</div></div><div className="maya-settings-section"><span>Maya’s voice</span><button className="maya-setting-row" onClick={() => setShowVoicePicker(true)} aria-haspopup="dialog"><Volume2 size={17}/><span>{MAYA_VOICE_STYLES[voiceStyle].name}</span><ChevronRight size={16}/></button></div><div className="maya-settings-section"><span>Connection</span><button className="maya-setting-row" onClick={() => { setShowSettings(false); setShowConnection(true); }}><MessageCircleHeart size={17}/><span>Conversation tone and little wins</span><ChevronRight size={16}/></button></div><div className="maya-settings-section"><span>Private by design</span><p>Chat history, memories, journal entries, preferences, and activity sessions are scoped to your signed-in account.</p></div><div className="maya-settings-section"><span>Account</span><button className="maya-setting-row" onClick={() => void signOut()}><LogOut size={17}/><span>Sign out{user?.email ? ` of ${user.email}` : ""}</span><ChevronRight size={16}/></button></div></section></div>}
 
     {showConnection && <div className="maya-modal-backdrop" onMouseDown={() => setShowConnection(false)}><section className="maya-modal maya-connection-modal" role="dialog" aria-modal="true" aria-label="Connection space" onMouseDown={(event) => event.stopPropagation()}><button className="maya-close" onClick={() => setShowConnection(false)} aria-label="Close connection space"><X size={18}/></button><span className="maya-eyebrow">CONNECTION</span><h2>Make this chat feel more like yours.</h2><p>These small settings stay private to your Maya account.</p><div className="maya-settings-section"><span>How Maya should sound</span><div className="maya-tone-grid">{COMPANION_TONES.map((option) => <button key={option.tone} className={companionTone === option.tone ? "selected" : ""} onClick={() => changeCompanionTone(option.tone)} aria-pressed={companionTone === option.tone}><strong>{option.label}</strong><small>{option.description}</small></button>)}</div></div><div className="maya-settings-section"><span>Today’s little win</span><textarea value={littleWin} onChange={(event) => setLittleWin(event.target.value)} maxLength={300} placeholder="Something small that went right…" aria-label="Today’s little win"/><button className="maya-primary-button" disabled={!littleWin.trim()} onClick={shareLittleWin}>Share with Maya <ArrowUp size={16}/></button></div><div className="maya-settings-section"><span>One small prompt</span><p>Want a fresh way into the conversation?</p><button className="maya-connection-prompt" onClick={startConnectionPrompt}>Give us a good question <Sparkles size={16}/></button></div></section></div>}
 
@@ -456,7 +477,7 @@ export default function MayaCompanion() {
 
     {showMediaPicker && <div className="maya-modal-backdrop" onMouseDown={() => setShowMediaPicker(false)}><section className="maya-modal maya-media-modal" onMouseDown={(event) => event.stopPropagation()}><button className="maya-close" onClick={() => setShowMediaPicker(false)}><X size={18}/></button><span className="maya-eyebrow">LITTLE EXTRAS</span><h2>Send a tiny moment.</h2><div className="maya-gif-grid">{GIF_CHOICES.map((gif) => <button key={gif.label} onClick={() => sendMedia({ type: "GIF", mediaUrl: gif.url })}><img src={gif.url} alt={gif.label}/><span>{gif.label}</span></button>)}</div><div className="maya-sticker-grid">{STICKER_CHOICES.map((sticker) => <button key={sticker} onClick={() => sendMedia({ type: "sticker", sticker })}>{sticker}</button>)}</div></section></div>}
 
-    {showActivities && <MayaActivities onClose={() => setShowActivities(false)} onDiscuss={(message) => { setShowActivities(false); void submitMessage(message); }}/>} 
+    {showActivities && <MayaActivities onClose={() => setShowActivities(false)} onDiscuss={(message, keepOpen) => { if (!keepOpen) setShowActivities(false); void submitMessage(message); }}/>} 
     {showCall && <div className="maya-modal-backdrop maya-call-backdrop"><section className="maya-call-modal"><button className="maya-close" onClick={() => closeMayaCall(recognitionRef.current, window.speechSynthesis, setIsListening, setCallStatus, setShowCall)}><X size={19}/></button><Avatar src={mayaPhoto} mood={callStatus === "thinking" ? "thoughtful" : callStatus === "speaking" ? "joyful" : "caring"} size="lg"/><span className="maya-eyebrow">MAYA CALL</span><h2>{callStatus === "listening" ? "I’m listening…" : callStatus === "thinking" ? "Let me think…" : callStatus === "speaking" ? "Maya is speaking" : "Talk to Maya"}</h2><p>{callTranscript || "Tap the microphone to talk. Maya will reply out loud."}</p><div className="maya-wave-bars">{Array.from({ length: 22 }).map((_, index) => <i key={index} style={{ height: `${18 + ((index * 19) % 36)}px` }}/>)}</div><button className={`maya-call-mic ${isListening ? "live" : ""}`} onClick={isListening ? stopListening : startListening}>{isListening ? <MicOff size={22}/> : <Mic size={22}/>}</button><small>Live transcription uses your browser’s Web Speech API</small></section></div>}
   </main>;
 }

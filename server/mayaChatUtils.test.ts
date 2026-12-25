@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyMayaTheme, canSpeakWith, deliveryStatusLabel, preferredAudioMimeType, safelyCancelSpeech, selectedVoiceSettings, shouldVisuallyGroupMessages, voicePreviewText } from "../client/src/lib/mayaChatUtils";
+import { applyMayaTheme, canSpeakWith, deliveryStatusLabel, mergeServerMessages, preferredAudioMimeType, safelyCancelSpeech, selectedVoiceSettings, shouldVisuallyGroupMessages, voicePreviewText } from "../client/src/lib/mayaChatUtils";
+import { readEmailLinkState } from "../client/src/lib/supabaseEmailAuth";
 import { shouldUseMayaAvatarFallback } from "../client/src/lib/mayaAvatarUtils";
 import { closeMayaCall, prepareMayaListening, resolveMayaRecognition, stopMayaListening } from "../client/src/lib/mayaCallControls";
 import { MayaContextDrawer } from "../client/src/components/MayaContextDrawer";
@@ -74,6 +75,17 @@ describe("Maya chat speech safety", () => {
     expect(selectedVoiceSettings(7, 3)).toMatchObject({ styleIndex: 7, voiceIndex: 1, rate: 0.98, pitch: 1.18 });
   });
 
+  it("keeps failed messages visible and retryable when saved history refreshes", () => {
+    const merged = mergeServerMessages<{ id: number; status?: "pending" | "failed" }>([{ id: 1 }, { id: 2 }], [{ id: 2, status: "failed" }, { id: -5, status: "failed" }, { id: -6, status: "pending" }]);
+    expect(merged).toEqual([{ id: 1 }, { id: 2, status: "failed" }, { id: -5, status: "failed" }]);
+  });
+
+  it("only treats an address with sign-in details as an email link", () => {
+    expect(readEmailLinkState("")).toBe("none");
+    expect(readEmailLinkState("#access_token=abc&type=magiclink")).toBe("ready");
+    expect(readEmailLinkState("#error=access_denied&error_code=otp_expired")).toBe("failed");
+  });
+
   it("uses the local Maya monogram until a valid custom avatar source becomes available", () => {
     expect(shouldUseMayaAvatarFallback(undefined)).toBe(true);
     expect(shouldUseMayaAvatarFallback("   ")).toBe(true);
@@ -81,8 +93,8 @@ describe("Maya chat speech safety", () => {
   });
 
   it("renders both responsive context drawer content paths", () => {
-    const base = { messages: [{ id: 1, role: "maya", emotion: "joyful" }], moodEntries: [{ id: 2, checkInId: 5, mayaEmotion: "calm", userMood: "settled", createdAt: "2026-08-19T10:00:00Z" }], sessions: [{ id: 5, checkInDate: "2026-08-19" }], onDailyCheckIn: () => undefined };
-    expect(renderToStaticMarkup(createElement(MayaContextDrawer, { ...base, panel: "memories" }))).toContain("What Maya remembers");
+    const base = { memories: [{ id: 1, category: "preference", detail: "The user loves filter coffee." }], moodEntries: [{ id: 2, checkInId: 5, mayaEmotion: "calm", userMood: "settled", createdAt: "2026-08-19T10:00:00Z" }], sessions: [{ id: 5, checkInDate: "2026-08-19" }], onDailyCheckIn: () => undefined };
+    expect(renderToStaticMarkup(createElement(MayaContextDrawer, { ...base, panel: "memories" }))).toContain("The user loves filter coffee.");
     expect(renderToStaticMarkup(createElement(MayaContextDrawer, { ...base, panel: "mood" }))).toContain("Your mood journal");
   });
 });

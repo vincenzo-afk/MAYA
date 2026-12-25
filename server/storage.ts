@@ -1,3 +1,4 @@
+import { isLocalStorageMode, writeLocalMedia } from "./localStore";
 import { getSupabaseServerClient } from "./supabaseConfig";
 
 const MAYA_MEDIA_BUCKET = "maya-media";
@@ -25,6 +26,10 @@ export async function storagePut(
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
   const key = appendHashSuffix(normalizeKey(relKey));
+  if (isLocalStorageMode()) {
+    await writeLocalMedia(key, typeof data === "string" ? Buffer.from(data) : data);
+    return { key, url: `/manus-storage/${key}` };
+  }
   const { error } = await getSupabaseServerClient().storage.from(MAYA_MEDIA_BUCKET).upload(
     key,
     toBlob(data, contentType),

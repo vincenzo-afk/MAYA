@@ -177,6 +177,13 @@ export async function createMessage(input: MayaMessageInput & { userId: number; 
   return mapMessage(assertResult(data, error, "save a message") as SupabaseRow);
 }
 
+/** Finds a message this user wrote, used to resume a reply that failed after the message was saved. */
+export async function getOwnUserMessage(userId: number, messageId: number) {
+  const { data, error } = await getSupabaseServerClient().from("maya_messages").select("*").eq("id", messageId).eq("user_id", userId).eq("role", "user").maybeSingle();
+  assertResult(data, error, "find that message");
+  return data ? mapMessage(data as SupabaseRow) : undefined;
+}
+
 export async function getMemories(userId: number, limit = 40) {
   const { data, error } = await getSupabaseServerClient().from("maya_memories").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(limit);
   return assertResult(data ?? [], error, "load memories").map((row) => mapMemory(row as SupabaseRow));
@@ -273,7 +280,7 @@ export async function updateRelationship(userId: number, input: { mood: string; 
   const { error } = await getSupabaseServerClient().from("maya_relationships").update({
     rapport_score: Math.min(100, relationship.rapportScore + 1),
     recurring_mood: input.mood.slice(0, 96),
-    last_meaningful_topic: input.topic?.slice(0, 160) ?? null,
+    last_meaningful_topic: input.topic?.slice(0, 160) ?? relationship.lastMeaningfulTopic,
     preferred_tone: input.tone?.slice(0, 64) ?? relationship.preferredTone,
     updated_at: new Date().toISOString(),
   }).eq("user_id", userId);

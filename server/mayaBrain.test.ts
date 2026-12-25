@@ -45,7 +45,7 @@ describe("Maya's durable-memory extraction", () => {
     const memories = extractStreamMemories("My name is Aisha. I love masala chai. My birthday is 14 June.");
     expect(memories).toEqual(expect.arrayContaining([
       expect.objectContaining({ topic: "name", detail: "The user's name is Aisha." }),
-      expect.objectContaining({ category: "preference", detail: "The user love masala chai." }),
+      expect.objectContaining({ category: "preference", detail: "The user loves masala chai." }),
       expect.objectContaining({ topic: "birthday", detail: "The user's birthday is 14 June." }),
     ]));
   });

@@ -9,7 +9,9 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { sdk } from "./sdk";
 import { serveStatic, setupVite } from "./vite";
-import { createMessage } from "../db";
+import { isLocalStorageMode } from "../localStore";
+import { HttpError } from "@shared/_core/errors";
+import { createMessage, getOwnUserMessage } from "../db";
 import { finalizeStreamedMayaReply, streamMayaReply } from "../mayaBrain";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -34,6 +36,8 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  // Render terminates TLS one hop in front of this process, so trust exactly that proxy.
+  app.set("trust proxy", 1);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -57,7 +61,10 @@ async function startServer() {
         "X-Accel-Buffering": "no",
       });
       res.flushHeaders();
-      const userMessage = await createMessage({ userId: user.id, role: "user", kind: "text", content });
+      // A retry reuses the message saved by the failed attempt instead of storing it twice.
+      const retryMessageId = Number(req.body?.retryMessageId);
+      const saved = Number.isSafeInteger(retryMessageId) && retryMessageId > 0 ? await getOwnUserMessage(user.id, retryMessageId) : undefined;
+      const userMessage = saved?.content === content ? saved : await createMessage({ userId: user.id, role: "user", kind: "text", content });
       send("user", userMessage);
       const reply = await streamMayaReply(user.id, { content, kind: "text" }, (delta) => {
         if (!finished) send("delta", { delta });
@@ -65,8 +72,10 @@ async function startServer() {
       const mayaMessage = await finalizeStreamedMayaReply(user.id, content, reply);
       if (!finished) send("done", { mayaMessage });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Maya could not reply just now.";
-      if (res.headersSent) send("error", { message }); else res.status(500).json({ error: message });
+      const expected = error instanceof HttpError;
+      if (!expected) console.error("[MayaStream] failed:", error);
+      const message = expected ? error.message : "Maya could not reply just now. Please try again.";
+      if (res.headersSent) send("error", { message }); else res.status(expected ? error.statusCode : 500).json({ error: message });
     } finally {
       if (!res.writableEnded) res.end();
     }
@@ -93,7 +102,8 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
-  server.listen(port, () => {
+  // Local mode signs in without email verification, so it must not be reachable from other devices.
+  server.listen(port, isLocalStorageMode() ? "localhost" : undefined, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
 }

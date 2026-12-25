@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { transcribeAudio } from "../_core/voiceTranscription";
+import { getFileExtension, transcribeAudio } from "../_core/voiceTranscription";
 import { protectedProcedure, router } from "../_core/trpc";
 import { storagePut } from "../storage";
 import {
@@ -25,10 +25,11 @@ const messageInput = z.object({
   mediaUrl: z.string().max(2048).optional(),
 });
 
-function decodeDataUrl(dataUrl: string) {
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+/** Recorders add parameters such as ";codecs=opus" to the MIME type, so those are accepted and dropped. */
+export function decodeAudioDataUrl(dataUrl: string) {
+  const match = dataUrl.match(/^data:(audio\/[^;,]+)(?:;[^,]*)?;base64,(.+)$/i);
   if (!match) throw new Error("The recorded audio could not be read.");
-  return { mimeType: match[1], bytes: Buffer.from(match[2], "base64") };
+  return { mimeType: match[1].toLowerCase(), bytes: Buffer.from(match[2], "base64") };
 }
 
 export const mayaRouter = router({
@@ -62,13 +63,16 @@ export const mayaRouter = router({
     fileName: z.string().max(120).default("voice-note.webm"),
     language: z.string().max(8).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const { bytes, mimeType } = decodeDataUrl(input.audioData);
+    const { bytes, mimeType } = decodeAudioDataUrl(input.audioData);
     if (bytes.byteLength > 16 * 1024 * 1024) throw new Error("Voice notes must be below 16 MB.");
-    const key = `maya/${ctx.user.id}/voice/${Date.now()}-${input.fileName.replace(/[^a-z0-9._-]/gi, "-")}`;
+    // Whisper detects the format from the extension, and Safari records MP4 rather than WebM.
+    const extension = getFileExtension(mimeType);
+    const fileName = extension === "audio" ? input.fileName : `${input.fileName.replace(/\.[^.]*$/, "")}.${extension}`;
+    const key = `maya/${ctx.user.id}/voice/${Date.now()}-${fileName.replace(/[^a-z0-9._-]/gi, "-")}`;
     const { url } = await storagePut(key, bytes, mimeType);
     const transcriptResult = await transcribeAudio({
       audioData: bytes,
-      fileName: input.fileName,
+      fileName,
       mimeType,
       language: input.language,
       prompt: "A personal conversation with Maya, an AI companion. The user may speak English or Hinglish.",
